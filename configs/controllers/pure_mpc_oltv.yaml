@@ -1,0 +1,46 @@
+# Pure MPC — OLTV (One-Level Torque Vectoring) OCP parameters
+# Cost function: Wenliang 2020 IEEE TVT, eq. (32)
+#
+# Stage cost:   J = sum_k  [ y_k' Q y_k  +  u_k' R u_k  +  du_k' Rd du_k ]
+#                         + slack penalty  s' Qs s
+# Terminal cost: y_N' QN y_N  (QN set equal to Q by default)
+#
+# Tracked output y = [omega_z, beta, psi, Y, vx]  (5 states, eq. 17c)
+# Control input  u = [delta_f, Fxd, Fyd, Mzd]    (4 inputs)
+
+# --- Prediction horizon ---
+N: 20              # Number of shooting intervals [-]
+
+# --- Stage output tracking weights (diagonal of Q) ---
+# Order: [omega_z, beta, psi, Y, vx]
+Qy:
+  - 120.0          # omega_z [rad/s]   — yaw rate tracking
+  - 30.0           # beta    [rad]     — sideslip angle
+  - 30.0           # psi     [rad]     — yaw angle
+  - 100.0          # Y       [m]       — lateral position (primary DLC metric)
+  - 10.0           # vx      [m/s]     — speed tracking
+
+# --- Control effort weights (diagonal of R) ---
+# Order: [delta_f, Fxd, Fyd, Mzd]
+Ru:
+  - 10.0           # delta_f [rad]
+  - 5.0e-6         # Fxd     [N]
+  - 5.0e-6         # Fyd     [N]
+  - 5.0e-6         # Mzd     [N·m]
+
+# --- Control rate weights (diagonal of Rd) ---
+# Same order as Ru; penalises du = u_k - u_{k-1}
+Rdu:
+  - 10.0           # d(delta_f)
+  - 5.0e-6         # d(Fxd)
+  - 5.0e-6         # d(Fyd)
+  - 5.0e-6         # d(Mzd)
+
+# --- Soft constraint slack penalty ---
+# Two slack variables: [s_omega_z, s_beta]
+Qs:
+  - 1.0e6          # s_omega_z penalty
+  - 1.0e6          # s_beta    penalty
+
+# --- Sampling interval ---
+dt: 0.05           # [s]  — must match simulator dt

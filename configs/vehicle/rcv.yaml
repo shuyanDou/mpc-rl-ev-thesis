@@ -1,0 +1,26 @@
+# RCV (Research Connected Vehicle) parameters
+# Source: Wenliang 2020 IEEE TVT, Section II.E, Table I
+# All SI units.
+
+# --- Inertial properties ---
+m:    1800.0   # Total vehicle mass [kg]
+Iz:   3270.0   # Yaw moment of inertia about CoG [kg·m²]
+Iwi:  2.1      # Single wheel rotational inertia [kg·m²]
+
+# --- Geometry ---
+lf:   1.4      # CoG to front axle [m]
+lr:   1.4      # CoG to rear axle  [m]  (symmetric → wheelbase = 2.8 m)
+hg:   0.53     # Centre-of-gravity height [m]
+
+# --- Tyre / road interaction ---
+Bf:   6.0      # Front tyre Dugoff stiffness factor [N/rad]
+Br:   6.0      # Rear  tyre Dugoff stiffness factor [N/rad]
+Calpha: 80000.0  # Cornering stiffness (all wheels, equal) [N/rad]
+Ckappa: 100000.0 # Longitudinal slip stiffness (all wheels, equal) [N/-]
+re:   0.324    # Effective (rolling) tyre radius [m]
+
+# --- Road friction ---
+mu:   1.0      # Road friction coefficient [-]  (1.0 = dry asphalt)
+
+# --- Constants ---
+g:    9.81     # Gravitational acceleration [m/s²]
