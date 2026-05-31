@@ -191,6 +191,7 @@ class BaseController(ABC):
     # ------------------------------------------------------------------
 
     @property
+
     @abstractmethod
     def dt(self) -> float:
         """Control sampling interval [seconds].

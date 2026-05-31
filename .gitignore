@@ -29,6 +29,8 @@ logs/
 *.swp
 .DS_Store
 Thumbs.db
+# Windows "downloaded from internet" metadata
+*:Zone.Identifier
 
 # Jupyter
 .ipynb_checkpoints/

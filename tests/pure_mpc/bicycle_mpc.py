@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 # 1) Vehicle & MPC parameters
 # ------------------------------------------------------------
 L      = 2.7      # wheelbase (m)
-dt     = 0.1      # sampling time (s)
+dt     = 0.05      # sampling time (s)
 N      = 20       # prediction horizon
 sim_T  = 15.0     # total simulation time (s)
 v_ref  = 20.0      # target speed (m/s)
