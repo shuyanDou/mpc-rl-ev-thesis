@@ -1,0 +1,898 @@
+%=====================================================================
+%  CHALMERS MASTER'S THESIS  --  DRAFT SCAFFOLD (single-file Overleaf)
+%
+%  Author : Shuyan Dou
+%  Title  : Model Predictive Control and Reinforcement Learning for
+%           Over-actuated Electric Vehicle Control
+%           -- A Comparative Study with Torque Vectoring
+%
+%  HOW TO USE
+%  ----------
+%  * This is ONE self-contained file. Create a blank Overleaf project,
+%    paste this in as main.tex, set the compiler to pdfLaTeX, hit
+%    Recompile. It compiles with NO extra files needed (the .bib is
+%    embedded below via filecontents).
+%  * Front matter uses roman page numbers (i, ii, ...); the main text
+%    switches to arabic (1, 2, ...) at the Introduction -- per Chalmers.
+%  * Drop rough paragraphs / expected results anywhere. Two helpers:
+%        \fillin{...}            -> red inline placeholder you must replace
+%        \begin{scratch} ... \end{scratch}   -> a yellow notes box
+%        \todo{...} / \todo[inline]{...}      -> margin / inline TODOs
+%  * To use the real Chalmers cover logo, drop chalmers_logo.png into the
+%    project and uncomment the \includegraphics line in the cover page.
+%=====================================================================
+
+%----------------------- EMBEDDED BIBLIOGRAPHY -----------------------
+% Everything stays in one file. Edit/extend the entries here as you read.
+\begin{filecontents}[overwrite]{references.bib}
+@article{falcone2007predictive,
+  author  = {Falcone, Paolo and Borrelli, Francesco and Asgari, Jahan and Tseng, H. Eric and Hrovat, Davor},
+  title   = {Predictive Active Steering Control for Autonomous Vehicle Systems},
+  journal = {IEEE Transactions on Control Systems Technology},
+  volume  = {15}, number = {3}, pages = {566--580}, year = {2007}
+}
+@article{parra2021nonlinear,
+  author  = {Parra, Andoni and Tavernini, Davide and Gruber, Patrick and Sorniotti, Aldo and Zubizarreta, Asier and P\'{e}rez, Joshu\'{e}},
+  title   = {On Nonlinear Model Predictive Control for Energy-Efficient Torque-Vectoring},
+  journal = {IEEE Transactions on Vehicular Technology},
+  volume  = {70}, number = {1}, pages = {173--188}, year = {2021}
+}
+@article{zhang2020evaluating,
+  author  = {Zhang, Wenliang and Wang, Zhenpo and Drugge, Lars and Nybacka, Mikael},
+  title   = {Evaluating Model Predictive Path Following and Yaw Stability Controllers for Over-Actuated Autonomous Electric Vehicles},
+  journal = {IEEE Transactions on Vehicular Technology},
+  volume  = {69}, number = {11}, pages = {12807--12821}, year = {2020}
+}
+@article{irshayyid2024review,
+  author  = {Irshayyid, Ali and Chen, Jun and Xiong, Guojiang},
+  title   = {A Review on Reinforcement Learning-Based Highway Autonomous Vehicle Control},
+  journal = {Green Energy and Intelligent Transportation},
+  volume  = {3}, number = {4}, pages = {100156}, year = {2024}
+}
+@article{kiran2022deep,
+  author  = {Kiran, B. Ravi and Sobh, Ibrahim and Talpaert, Victor and Mannion, Patrick and Al Sallab, Ahmad A. and Yogamani, Senthil and P\'{e}rez, Patrick},
+  title   = {Deep Reinforcement Learning for Autonomous Driving: A Survey},
+  journal = {IEEE Transactions on Intelligent Transportation Systems},
+  volume  = {23}, number = {6}, pages = {4909--4926}, year = {2022}
+}
+@article{brunke2022safe,
+  author  = {Brunke, Lukas and Greeff, Melissa and Hall, Adam W. and Yuan, Zhaocong and Zhou, Siqi and Panerati, Jacopo and Schoellig, Angela P.},
+  title   = {Safe Learning in Robotics: From Learning-Based Control to Safe Reinforcement Learning},
+  journal = {Annual Review of Control, Robotics, and Autonomous Systems},
+  volume  = {5}, pages = {411--444}, year = {2022}
+}
+@article{gros2020data,
+  author  = {Gros, S\'{e}bastien and Zanon, Mario},
+  title   = {Data-Driven Economic NMPC Using Reinforcement Learning},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {65}, number = {2}, pages = {636--648}, year = {2020}
+}
+@article{wabersich2021predictive,
+  author  = {Wabersich, Kim P. and Zeilinger, Melanie N.},
+  title   = {A Predictive Safety Filter for Learning-Based Control of Constrained Nonlinear Dynamical Systems},
+  journal = {Automatica},
+  volume  = {129}, pages = {109597}, year = {2021}
+}
+@inproceedings{romero2024actor,
+  author    = {Romero, Angel and Song, Yunlong and Scaramuzza, Davide},
+  title     = {Actor-Critic Model Predictive Control},
+  booktitle = {Proc. IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {14777--14784}, year = {2024}
+}
+@article{reiter2026ac4mpc,
+  author  = {Reiter, Rudolf and Ghezzi, Andrea and Baumg\"{a}rtner, Katrin and Hoffmann, Jasper and McAllister, Robert D. and Diehl, Moritz},
+  title   = {AC4MPC: Actor-Critic Reinforcement Learning for Guiding Model Predictive Control},
+  journal = {IEEE Transactions on Control Systems Technology},
+  volume  = {34}, number = {1}, pages = {395--410}, year = {2026}
+}
+@inproceedings{hoffmann2024comparison,
+  author    = {Hoffmann, Paul and Gorelik, Kirill and Ivanov, Valentin},
+  title     = {Comparison of Reinforcement Learning and Model Predictive Control for Automated Generation of Optimal Control for Dynamic Systems within a Design Space Exploration Framework},
+  booktitle = {Proc. IEEE Intelligent Vehicles Symposium (IV)}, year = {2024}
+}
+% -------- Suggested standard references (textbooks / tools) ----------
+@book{rawlings2017model,
+  author    = {Rawlings, James B. and Mayne, David Q. and Diehl, Moritz M.},
+  title     = {Model Predictive Control: Theory, Computation, and Design},
+  edition   = {2nd}, publisher = {Nob Hill Publishing}, year = {2017}
+}
+@book{rajamani2012vehicle,
+  author    = {Rajamani, Rajesh},
+  title     = {Vehicle Dynamics and Control},
+  edition   = {2nd}, publisher = {Springer}, year = {2012}
+}
+@book{sutton2018reinforcement,
+  author    = {Sutton, Richard S. and Barto, Andrew G.},
+  title     = {Reinforcement Learning: An Introduction},
+  edition   = {2nd}, publisher = {MIT Press}, year = {2018}
+}
+@article{andersson2019casadi,
+  author  = {Andersson, Joel A. E. and Gillis, Joris and Horn, Greg and Rawlings, James B. and Diehl, Moritz},
+  title   = {{CasADi} -- A Software Framework for Nonlinear Optimization and Optimal Control},
+  journal = {Mathematical Programming Computation},
+  volume  = {11}, number = {1}, pages = {1--36}, year = {2019}
+}
+@article{verschueren2022acados,
+  author  = {Verschueren, Robin and Frison, Gianluca and Kouzoupis, Dimitris and Frey, Jonathan and van Duijkeren, Niels and Zanelli, Andrea and Novoselnik, Branimir and Albin, Thivaharan and Quirynen, Rien and Diehl, Moritz},
+  title   = {acados---a Modular Open-Source Framework for Fast Embedded Optimal Control},
+  journal = {Mathematical Programming Computation},
+  volume  = {14}, pages = {147--183}, year = {2022}
+}
+\end{filecontents}
+
+%--------------------------- DOCUMENT CLASS --------------------------
+\documentclass[12pt,a4paper,twoside,openright]{report}
+
+%------------------------------ FONTS --------------------------------
+% Times New Roman-like body + math (mathptmx), Helvetica/Arial-like sans
+% (helvet) -- Chalmers uses Times New Roman + Arial. mathptmx is part of
+% every basic TeX install, so this compiles everywhere including Overleaf.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+
+%--------------------------- LANGUAGE / MISC -------------------------
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+
+%----------------------------- GEOMETRY ------------------------------
+% A4, two-sided. Inner margin a little larger to leave room for binding.
+\usepackage[a4paper,top=28mm,bottom=28mm,inner=30mm,outer=25mm]{geometry}
+\setlength{\marginparwidth}{22mm}
+
+%---------------------------- TODO NOTES -----------------------------
+\usepackage[colorinlistoftodos,textsize=footnotesize]{todonotes}
+
+%------------------------------ COLORS -------------------------------
+\definecolor{chalmersblue}{RGB}{0,48,80}     % Chalmers deep blue (#003050)
+\definecolor{chalmersaccent}{RGB}{0,113,166} % lighter accent blue
+\definecolor{fillincolor}{RGB}{200,0,0}
+
+%-------------------------- SECTION HEADINGS -------------------------
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\sffamily}
+  {\raggedright\large\bfseries\color{chalmersaccent}\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {6pt}
+  {\Huge\bfseries\color{chalmersblue}\raggedright}
+\titlespacing*{\chapter}{0pt}{10pt}{24pt}
+\titleformat{\section}
+  {\sffamily\large\bfseries\color{chalmersblue}}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\sffamily\normalsize\bfseries\color{chalmersblue!88!black}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}
+  {\sffamily\normalsize\itshape\color{chalmersblue!80!black}}{\thesubsubsection}{0.8em}{}
+
+%------------------------ HEADERS AND FOOTERS ------------------------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\sffamily\small\nouppercase{\leftmark}}
+\fancyhead[RO]{\sffamily\small\nouppercase{\rightmark}}
+\fancyfoot[LE,RO]{\sffamily\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{% chapter-opening pages
+  \fancyhf{}\fancyfoot[LE,RO]{\sffamily\small\thepage}
+  \renewcommand{\headrulewidth}{0pt}}
+
+%----------------------- DRAFTING HELPER MACROS ----------------------
+% Inline placeholder you must replace later:
+\newcommand{\fillin}[1]{{\color{fillincolor}\textbf{[\,#1\,]}}}
+% A yellow "scratchpad" box for dumping rough paragraphs / quotes / ideas:
+\newtcolorbox{scratch}[1][Scratchpad / notes to self]{
+  enhanced, breakable, colback=yellow!8, colframe=chalmersaccent!55,
+  coltitle=black, fonttitle=\sffamily\bfseries\small, title={#1},
+  boxrule=0.6pt, left=6pt,right=6pt,top=4pt,bottom=4pt}
+% A figure placeholder so the file compiles without any image files yet:
+\newcommand{\figplaceholder}[2][0.72\textwidth]{%
+  \begin{center}\setlength{\fboxsep}{0pt}%
+  \fcolorbox{gray!50}{gray!8}{\parbox[c][3.2cm][c]{#1}{\centering\sffamily\small\color{gray!70} #2}}%
+  \end{center}}
+
+%----------------------------- HYPERREF ------------------------------
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=chalmersblue,
+  citecolor=chalmersaccent,
+  urlcolor=chalmersaccent,
+  pdftitle={MPC and RL for Over-actuated Electric Vehicle Control},
+  pdfauthor={Shuyan Dou}}
+\usepackage[numbers,sort&compress]{natbib}
+
+%====================== PROJECT METADATA (edit me) ===================
+\newcommand{\thesistitle}{Model Predictive Control and Reinforcement Learning for Over-actuated Electric Vehicle Control}
+\newcommand{\thesissubtitle}{A Comparative Study with Torque Vectoring}
+\newcommand{\thesisauthor}{Shuyan Dou}
+\newcommand{\thesisprogram}{Complex Adaptive Systems}
+\newcommand{\thesisdept}{Department of Electrical Engineering}
+\newcommand{\thesisdivision}{Division of Systems and Control \fillin{verify division}}
+\newcommand{\thesissupervisor}{Wenliang Zhang, Kartik Prashant Shetty}
+\newcommand{\thesisexaminer}{\fillin{Examiner name}}
+\newcommand{\thesisyear}{2026}
+\newcommand{\thesisseries}{\fillin{Series no., e.g. 2026:NN}}
+
+%=====================================================================
+\begin{document}
+\pagenumbering{roman}
+
+%========================= COVER PAGE ================================
+\begin{titlepage}
+\centering
+\sffamily
+\vspace*{0.4cm}
+
+% ---- Cover illustration (optional). Replace the placeholder below. ----
+% \includegraphics[width=0.85\textwidth]{cover_image.png}
+\figplaceholder[0.85\textwidth]{IMAGE OR ILLUSTRATION (optional)\\[2pt]\footnotesize caption goes on the imprint page}
+
+\vfill
+{\LARGE\bfseries\color{chalmersblue}\thesistitle\par}
+\vspace{0.5cm}
+{\Large\color{chalmersblue}\thesissubtitle\par}
+\vspace{0.4cm}
+{\large Master's thesis in \thesisprogram\par}
+\vspace{1.2cm}
+{\Large\bfseries\MakeUppercase{\thesisauthor}\par}
+\vfill
+
+{\bfseries\MakeUppercase{\thesisdept}}\\
+% To insert the real logo: \includegraphics[width=0.32\textwidth]{chalmers_logo.png}
+{\bfseries\Large\color{chalmersblue}CHALMERS UNIVERSITY OF TECHNOLOGY}\\[2pt]
+Gothenburg, Sweden \thesisyear\\
+\url{www.chalmers.se}
+\vspace*{0.4cm}
+\end{titlepage}
+
+%===================== BLANK / SERIES PAGE ===========================
+\thispagestyle{empty}
+\cleardoublepage
+
+%========================= TITLE PAGE ================================
+\thispagestyle{empty}
+\begin{center}
+\sffamily
+\vspace*{1cm}
+{\large\textsc{Master's thesis \thesisyear}}\\[1.5cm]
+{\LARGE\bfseries\color{chalmersblue}\thesistitle\par}
+\vspace{0.4cm}
+{\Large\color{chalmersblue}\thesissubtitle\par}
+\vspace{1.2cm}
+{\large Master's thesis in \thesisprogram\par}
+\vspace{0.6cm}
+{\Large\bfseries\thesisauthor\par}
+\vspace{2.0cm}
+\normalfont\normalsize
+\thesisdept\\
+\thesisdivision\\
+\textsc{Chalmers University of Technology}\\
+Gothenburg, Sweden \thesisyear
+\end{center}
+\vfill
+\clearpage
+
+%========================= IMPRINT PAGE ==============================
+\thispagestyle{empty}
+\noindent\thesistitle\\
+\thesissubtitle\\
+\thesisauthor
+
+\vspace{0.6cm}
+\noindent\copyright\ \thesisauthor, \thesisyear.
+
+\vspace{0.6cm}
+\noindent
+Series number: \thesisseries\\
+Supervisor: \thesissupervisor, \thesisdept\\
+Examiner: \thesisexaminer, \thesisdept
+
+\vspace{0.6cm}
+\noindent
+\thesisdept\\
+\thesisdivision\\
+Chalmers University of Technology\\
+SE-412 96 Gothenburg\\
+Sweden\\
+Telephone +46 31 772 1000
+
+\vspace{0.6cm}
+\noindent
+Cover: \fillin{describe the cover illustration here, or delete this line}.
+
+\vfill
+\noindent
+Acknowledgements, dedications, and similar personal statements in this thesis,
+reflect the author's own views.
+
+\vspace{0.4cm}
+\noindent
+Typeset in \LaTeX, template by David Frisk.\\
+Printed by Chalmers Digital Printing \fillin{or department name}\\
+Gothenburg, Sweden \thesisyear
+\cleardoublepage
+
+%=========================== ABSTRACT ===============================
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\markboth{Abstract}{Abstract}
+\noindent
+\textbf{\thesistitle\ -- \thesissubtitle}\\
+\thesisauthor\\
+\thesisdept\\
+Chalmers University of Technology
+
+\vspace{0.5cm}
+\noindent
+% --- DRAFT ABSTRACT (target 250-350 words; tighten once results land) ---
+Autonomous driving control for over-actuated electric vehicles (EVs) places
+strong, sometimes competing, demands on a controller: accurate path
+following, guaranteed stability under safety-critical manoeuvres, real-time
+feasibility, and the effective use of redundant actuators through torque
+vectoring. Model Predictive Control (MPC) handles state and input
+constraints explicitly and is interpretable, but it depends heavily on model
+accuracy and can be computationally demanding. Reinforcement Learning (RL)
+learns control policies directly from interaction and copes well with
+nonlinear, high-dimensional problems, but offers no explicit constraint
+guarantees and limited interpretability. This thesis applies and
+systematically compares pure MPC, pure RL, and three MPC--RL hybrid
+architectures for the lateral motion control and torque vectoring of an
+over-actuated EV. \fillin{one sentence stating the hybrid variants studied}
+The controllers are evaluated in simulation on standard manoeuvres
+(lane keeping and double lane change), with and without torque vectoring, and
+under model mismatch and varying road friction. Performance is assessed in
+terms of tracking error, constraint-satisfaction rate, computational cost,
+robustness, and interpretability. \fillin{1--2 sentences with the main
+quantitative findings, e.g. ``The hybrid architecture reduced lateral
+tracking RMS error by XX\% relative to pure RL while maintaining a
+constraint-satisfaction rate of XX\% under YY\% model mismatch.''} The results
+\fillin{state whether hybrids outperform and under which conditions, and what
+the main source of improvement is}. The study \fillin{state the broader
+takeaway and any recommendation on architecture choice}.
+
+\vspace{0.6cm}
+\noindent\textbf{Keywords:} Model Predictive Control, Reinforcement Learning,
+Autonomous Driving, Over-actuated Electric Vehicles, Torque Vectoring,
+Vehicle Dynamics, Safe Learning. \fillin{max 10 keywords}
+\cleardoublepage
+
+%======================== ACKNOWLEDGEMENTS ===========================
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+\markboth{Acknowledgements}{Acknowledgements}
+\noindent
+\fillin{Thank supervisors Wenliang Zhang and Kartik Prashant Shetty, the
+examiner, the division, anyone who provided GPU/compute resources, family and
+friends.}
+
+\vspace{1cm}
+\noindent\textit{\thesisauthor, Gothenburg, \fillin{Month} \thesisyear}
+\cleardoublepage
+
+%====================== LIST OF ACRONYMS =============================
+\chapter*{List of Acronyms}
+\addcontentsline{toc}{chapter}{List of Acronyms}
+\markboth{List of Acronyms}{List of Acronyms}
+\noindent
+Below is the list of acronyms used throughout the thesis:
+\begin{description}[leftmargin=3.2cm,style=nextline,font=\normalfont]
+  \item[AEV] Autonomous Electric Vehicle
+  \item[AC4MPC] Actor-Critic Reinforcement Learning for Guiding MPC
+  \item[CAS] Complex Adaptive Systems
+  \item[DLC] Double Lane Change
+  \item[DRL] Deep Reinforcement Learning
+  \item[EV] Electric Vehicle
+  \item[LTV] Linear Time-Varying
+  \item[MDP] Markov Decision Process
+  \item[MPC] Model Predictive Control
+  \item[NLP] Nonlinear Program(ming)
+  \item[NMPC] Nonlinear Model Predictive Control
+  \item[OCP] Optimal Control Problem
+  \item[PSF] Predictive Safety Filter
+  \item[RL] Reinforcement Learning
+  \item[RMS] Root Mean Square
+  \item[TV] Torque Vectoring
+\end{description}
+\cleardoublepage
+
+%======================== NOMENCLATURE ===============================
+\chapter*{Nomenclature}
+\addcontentsline{toc}{chapter}{Nomenclature}
+\markboth{Nomenclature}{Nomenclature}
+\noindent
+A non-exhaustive list of symbols. Add/trim as the modelling chapter settles.
+\begin{description}[leftmargin=3.2cm,style=nextline,font=\normalfont]
+  \item[$v_x,\,v_y$] Longitudinal and lateral velocity at the centre of gravity
+  \item[$\omega_z$] Yaw rate
+  \item[$\psi$] Yaw angle
+  \item[$\beta$] Vehicle sideslip angle
+  \item[$\delta_f$] Front steering angle
+  \item[$T_i$] Drive/braking torque at wheel $i$
+  \item[$F_{x i},\,F_{y i}$] Longitudinal and lateral tyre force at wheel $i$
+  \item[$\mu$] Road friction coefficient
+  \item[$N$] Prediction horizon
+  \item[$x,\,u,\,y$] State, input, output vectors
+  \item[$s_t,\,a_t,\,r_t$] RL state, action, reward at time $t$
+  \item[$\pi_\theta$] RL policy parameterised by $\theta$
+  \item[$\gamma$] Discount factor
+\end{description}
+\cleardoublepage
+
+%====================== TABLE OF CONTENTS ============================
+\tableofcontents
+\cleardoublepage
+
+% List of figures and tables (added to ToC)
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+\cleardoublepage
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\cleardoublepage
+
+%===================== MAIN MATTER (arabic) ==========================
+\setcounter{page}{1}
+\pagenumbering{arabic}
+\setlength{\parskip}{4pt plus 1pt}
+
+%=====================================================================
+\chapter{Introduction}
+\label{ch:introduction}
+
+\begin{scratch}[How to use this draft]
+Dump rough text anywhere. Replace \texttt{\textbackslash fillin\{...\}} markers
+with real content. Use \texttt{scratch} boxes like this one for ideas, half-quotes,
+and ``TODO when I read paper X.'' Run \texttt{\textbackslash listoftodos} (already
+at the back) to see every open item. Delete all scratch boxes before submission.
+\end{scratch}
+
+\section{Background and Motivation}
+\label{sec:background}
+Autonomous driving control relies on advanced decision-making and control
+strategies, particularly for electric vehicles, which provide fast actuation
+and high controllability. Among the control architectures studied for
+autonomous driving, Model Predictive Control (MPC) and Reinforcement Learning
+(RL) have received particular attention because of their complementary
+strengths in handling complex, constrained, and nonlinear problems.
+
+MPC predicts future behaviour over a finite horizon using a vehicle dynamics
+model and current constraints. In autonomous driving it has been applied to
+trajectory tracking, motion planning, and stability control. Its advantages
+are a well-defined, interpretable objective; explicit constraints on states
+and inputs that keep commands feasible; and unified multi-objective
+optimisation over energy, error, comfort, and safety. Its drawbacks are
+real-time computational overhead and a strong dependence on model accuracy
+together with non-trivial tuning \citep{rawlings2017model}.
+
+RL learns control policies through interaction with the environment by
+maximising cumulative reward. In autonomous driving it suits long-horizon
+sequential decisions (when to overtake, whether to change lanes) and highly
+interactive, multi-agent settings. RL does not require a precise vehicle
+model and handles long-term, highly nonlinear problems; Deep RL (DRL) in
+particular performs well on high-dimensional control tasks
+\citep{kiran2022deep}. However, model-free RL is often a ``black box'' that
+lacks the transparency needed for safety analysis, and it offers no explicit
+guarantee of constraint satisfaction \citep{brunke2022safe}.
+
+Current research tends to combine the two paradigms, for example using neural
+networks to learn hard-to-model components (such as nonlinear tyre forces) and
+folding them into the MPC prediction model, thereby pairing the safety
+constraints of MPC with the learning capacity of RL. Despite a range of
+MPC--RL integration strategies, the systematic application and comparison of
+MPC+RL hybrid architectures in the specific context of \emph{over-actuated}
+electric vehicles remains a gap \citep{zhang2020evaluating,hoffmann2024comparison}.
+
+An EV with four independent hub motors has four independent inputs, exceeding
+the three degrees of freedom of planar motion, and is therefore a typical
+over-actuated system. This actuator redundancy admits infinitely many torque
+distribution schemes for a given desired performance, giving rise to torque
+vectoring control and to new design challenges: increased dimensionality,
+multi-objective coupling, and strong nonlinear dynamics under extreme
+conditions such as tyre saturation and low traction.
+
+\section{Aim}
+\label{sec:aim}
+This thesis aims to apply and compare integration strategies for MPC and RL on
+the problem of over-actuated electric vehicle control. The project evaluates
+pure MPC, end-to-end RL, and MPC+RL hybrid control under different integration
+approaches, and investigates how modelling errors and vehicle-model complexity
+affect each method, alongside the implementation of torque vectoring. The
+evaluation covers performance, constraint satisfaction, computational cost, and
+interpretability.
+
+\section{Research Questions}
+\label{sec:rqs}
+This thesis is guided by the following research questions:
+\begin{enumerate}[label=\textbf{RQ\arabic*.},leftmargin=*,itemsep=4pt]
+  \item How does the performance of pure MPC, pure RL, and MPC+RL hybrid
+        architectures compare in standard vehicle manoeuvres? Three MPC+RL
+        variants are set up. Evaluation metrics are tracking error,
+        constraint-satisfaction rate, computation time, robustness, and
+        interpretability.
+  \item In the context of torque vectoring for over-actuated EVs, what are the
+        main sources of performance improvement in MPC--RL hybrids relative to
+        pure MPC and pure RL (e.g.\ better torque allocation, long-term
+        effects, or higher path-tracking accuracy)? Models are evaluated with
+        and without torque vectoring.
+  \item When modelling errors exist in the vehicle's physical model, how much
+        more robust are the hybrid methods than MPC based on a pure physical
+        model?
+\end{enumerate}
+
+\section{Scope and Delimitations}
+\label{sec:scope}
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item All experiments are conducted in simulation; no claims are made about
+        real-road performance. \fillin{confirm simulator(s)}
+  \item The focus is lateral motion control and torque vectoring under
+        standard manoeuvres (lane keeping, double lane change), with optional
+        extensions to varying friction and higher speeds if time permits.
+  \item \fillin{state which RL algorithm family is used, e.g.\ actor--critic /
+        PPO / SAC, and why}
+  \item \fillin{state vehicle-model complexity levels considered}
+  \item \fillin{any other limitations: sensor/estimation assumptions,
+        perfect state feedback, fixed reference planner, etc.}
+\end{itemize}
+
+\section{Relation to the Complex Adaptive Systems Programme}
+\label{sec:cas}
+This research aligns with the core focus of the Complex Adaptive Systems (CAS)
+master's programme. RL is a core CAS module, and courses in nonlinear dynamics
+and stochastic optimisation provide the theoretical foundation applied here to
+a practical control problem. Moreover, the MPC+RL hybrid is itself a complex
+adaptive system: because RL is a data-driven, adaptive mechanism, the combined
+system is more than the sum of MPC and RL individually and exhibits emergent
+behaviour that cannot be analysed independently of its parts.
+
+\section{Thesis Outline}
+\label{sec:outline}
+Chapter~\ref{ch:theory} presents the theoretical background on vehicle
+dynamics, MPC, RL, and MPC--RL integration paradigms. Chapter~\ref{ch:methods}
+describes the simulation environment, controllers, scenarios, and evaluation
+metrics. Chapter~\ref{ch:results} reports the experimental results.
+Chapter~\ref{ch:discussion} discusses them in the light of the research
+questions and the literature, and Chapter~\ref{ch:conclusion} concludes and
+outlines future work.
+
+%=====================================================================
+\chapter{Theory}
+\label{ch:theory}
+
+\section{Vehicle Dynamics of Over-actuated Electric Vehicles}
+\label{sec:veh-dyn}
+
+\subsection{Planar Vehicle Model}
+\fillin{Introduce the planar (double-track) model: longitudinal, lateral, and
+yaw motion plus wheel rotation. State the equations of motion and define the
+state vector. Cite the base model.} \citep{zhang2020evaluating,rajamani2012vehicle}
+
+\subsection{Tyre Model}
+\fillin{Describe the tyre model used for force generation (e.g.\ Dugoff /
+Pacejka), slip ratio and slip angle definitions, and the combined-slip
+behaviour relevant near saturation.}
+
+\subsection{Over-actuation and Torque Vectoring}
+\fillin{Explain why four independent in-wheel motors create over-actuation,
+how the redundant inputs map to virtual forces/moment $(F_{xd},F_{yd},M_{zd})$,
+and what torque vectoring buys in terms of yaw control. Note the
+control-allocation problem this creates.}
+
+\begin{scratch}[Modelling decisions to pin down]
+Which model fidelity for the controller vs.\ the plant? Single-track baseline +
+double-track for the over-actuated case? Note any parameters you borrow from
+Zhang et al.~\cite{zhang2020evaluating} and which you re-identify in CarMaker.
+\end{scratch}
+
+\section{Model Predictive Control}
+\label{sec:mpc}
+\subsection{Finite-Horizon Optimal Control Formulation}
+\fillin{State the discrete-time OCP: cost (tracking + input + rate +
+soft-constraint terms), dynamics constraints, input/state bounds, slack
+variables for yaw rate and sideslip. Reference the formulation.}
+\citep{rawlings2017model}
+
+\subsection{Constraint Handling and Stability}
+\fillin{Explain hard vs.\ soft constraints, the role of explicit yaw-rate and
+sideslip constraints in preventing tracking overshoot, terminal cost/feasibility
+considerations.}
+
+\subsection{Discretisation and Numerical Solution}
+\fillin{Direct collocation / multiple shooting; NLP solved with acados/CasADi;
+real-time considerations.} \citep{andersson2019casadi,verschueren2022acados}
+
+\section{Reinforcement Learning}
+\label{sec:rl}
+\subsection{Markov Decision Process Formulation}
+\fillin{Define the MDP $(\mathcal{S},\mathcal{A},P,r,\gamma)$ for vehicle
+control; state/action/reward design; episodic vs.\ continuing.}
+\citep{sutton2018reinforcement}
+
+\subsection{Deep and Actor--Critic Reinforcement Learning}
+\fillin{Summarise policy-gradient / actor--critic methods and the specific
+algorithm you adopt; why DRL suits high-dimensional control.} \citep{kiran2022deep}
+
+\subsection{Safety and Interpretability Limitations}
+\fillin{Discuss constraint-satisfaction risk and opacity of model-free RL, and
+how this motivates hybridisation.} \citep{brunke2022safe}
+
+\section{MPC--RL Integration Paradigms}
+\label{sec:hybrid-paradigms}
+The literature offers four broad integration strategies; this thesis
+implements three of them (see Chapter~\ref{ch:methods}).
+
+\subsection{MPC as a Differentiable Function Approximator (RL-tuned MPC)}
+Gros and Zanon showed that, even with an inaccurate internal model, the
+closed-loop policy can converge to optimality by using RL to adjust the MPC
+cost, terminal cost, or constraint parameters \citep{gros2020data}.
+
+\subsection{MPC as a Safety Filter for RL}
+The Predictive Safety Filter accepts an RL command if a trajectory to a safe
+terminal set exists, and otherwise minimally modifies it, guaranteeing
+constraint satisfaction for any RL policy at deployment
+\citep{wabersich2021predictive}.
+
+\subsection{Differentiable MPC in an Actor--Critic Architecture}
+A differentiable MPC can serve as the final actor layer, with gradients
+back-propagated through the solver during training and the MPC solved directly
+at deployment \citep{romero2024actor}.
+
+\subsection{RL as Terminal Value and Initialisation for MPC}
+AC4MPC uses an RL-trained critic as the MPC terminal cost and the actor to
+warm-start the solver, leveraging global value estimates to avoid local optima
+\citep{reiter2026ac4mpc}.
+
+\begin{scratch}[Which three to implement + why]
+Tentative pick: (1) RL-tuned MPC weights, (2) MPC safety filter, (3)
+differentiable-MPC actor--critic. Justify the choice against RQ1 (they probe
+different ``roles'' of learning: parameter adaptation, safety enforcement,
+model compensation). Note AC4MPC as the most likely time-permitting extension.
+\end{scratch}
+
+%=====================================================================
+\chapter{Methods}
+\label{ch:methods}
+
+\section{Simulation Environment and Toolchain}
+\label{sec:tools}
+The development language is Python. \fillin{Confirm simulator: the proposal
+lists CarMaker; the example paper uses a Dymola/FMU plant -- state which is
+used and why.} The MPC--RL coupling uses \texttt{leap-c}; \texttt{CasADi}
+provides symbolic modelling and automatic differentiation
+\citep{andersson2019casadi}; \texttt{acados} is the underlying real-time NLP
+solver \citep{verschueren2022acados}; and \texttt{PyTorch} implements neural
+network training. \texttt{leap-c} (Reiter, Diehl et al.) provides imitation-
+and reinforcement-learning interfaces for ``learning-enhanced MPC,'' which
+aligns directly with this thesis.
+
+\section{Vehicle Models of Varying Complexity}
+\label{sec:models}
+\fillin{Describe the model ladder: a simple low-dimensional model for fast
+algorithm verification, and a higher-fidelity over-actuated model for the main
+experiments. State states, inputs, parameters, and how plant--controller model
+mismatch is introduced for RQ3.}
+
+\section{Baseline Controllers}
+\label{sec:baselines}
+\subsection{Pure MPC}
+\fillin{Cost terms, horizon $N$, weights, constraints, solver settings.}
+\subsection{Pure RL}
+\fillin{Algorithm, network sizes, reward shaping, training budget, exploration.}
+
+\section{MPC--RL Hybrid Implementations}
+\label{sec:hybrids}
+Three integration strategies from Section~\ref{sec:hybrid-paradigms} are
+implemented, first on simple low-dimensional models to verify correctness and
+then transferred to the higher-fidelity model.
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+  \item \textbf{RL-tuned MPC weights.} \fillin{what RL adjusts; training loop}
+  \item \textbf{MPC safety filter for RL.} \fillin{safe set, filter QP, how
+        violations are handled}
+  \item \textbf{Differentiable MPC + actor--critic.} \fillin{solver
+        differentiation, gradient flow, deployment}
+\end{enumerate}
+
+\section{Torque Vectoring and Control Allocation}
+\label{sec:tv}
+\fillin{Describe how the virtual forces/moment are distributed to the four
+wheels (optimisation-based vs.\ rule-based allocation), and how the
+``with vs.\ without torque vectoring'' comparison is isolated for RQ2.}
+
+\section{Test Scenarios and Manoeuvres}
+\label{sec:scenarios}
+The primary evaluation uses standard manoeuvres -- lane keeping and double lane
+change -- each run with and without torque vectoring to isolate the
+contribution of control allocation. \fillin{Add ISO DLC track geometry,
+reference speeds, friction levels; list any time-permitting extreme-condition
+extensions (low $\mu$, higher velocity).}
+
+\section{Evaluation Metrics}
+\label{sec:metrics}
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Tracking error} -- RMS and maximum lateral-position, yaw-angle,
+        yaw-rate, and sideslip errors. \fillin{define exactly}
+  \item \textbf{Constraint-satisfaction rate} -- fraction of time within yaw-rate
+        and sideslip limits. \fillin{define}
+  \item \textbf{Computation time} -- per-step solve / inference time vs.\ the
+        control sampling interval.
+  \item \textbf{Robustness} -- performance degradation under model mismatch and
+        friction variation (RQ3).
+  \item \textbf{Interpretability} -- \fillin{how you operationalise this --
+        e.g.\ traceability of commands, constraint activity, ablation of the
+        learned component.}
+\end{itemize}
+
+\section{Experimental Design and Workflow}
+\label{sec:workflow}
+\fillin{Summarise the test matrix (architectures $\times$ manoeuvres $\times$
+TV on/off $\times$ friction/mismatch). Note compute: GPU resources requested
+from Chalmers; if insufficient, reduce scenario-set size or model complexity to
+protect experiment integrity. Allocate at least two weeks per method.}
+
+Table~\ref{tab:timeline} summarises the planned phases.
+\begin{table}[ht]
+\centering
+\caption{Project timeline and deliverables (20 working weeks).}
+\label{tab:timeline}
+\sffamily\small
+\begin{tabular}{@{}p{1.5cm}p{1.8cm}p{4.4cm}p{4.4cm}@{}}
+\toprule
+\textbf{Phase} & \textbf{Week} & \textbf{Core tasks} & \textbf{Key deliverables}\\
+\midrule
+Phase 1 & 1--3   & Simulation setup; baseline pure MPC and pure RL & Run-ready baselines; initial performance report; literature review\\
+Phase 2 & 4--10  & Implement MPC+RL integration variants & Integrated methods; preliminary performance data\\
+Phase 3 & 11--17 & Comparison under standard manoeuvres, with/without TV & Experimental database; quantified comparison\\
+Phase 4 & 18--20 & Results analysis and writing & Final thesis; source code; reproducible dataset\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\chapter{Results}
+\label{ch:results}
+
+\begin{scratch}[Expected results -- placeholder, replace with real numbers]
+The proposal notes outcomes are largely foreseeable. Park the \emph{expected}
+trends here and swap in measured values once experiments finish. Keep the
+framing as ``expected/anticipated'' until the data is real -- do not present
+placeholders as findings.
+\end{scratch}
+
+\section{Baseline Performance: Pure MPC vs.\ Pure RL}
+\label{sec:res-baseline}
+\fillin{Report baseline tracking and constraint behaviour. Anticipated: MPC
+tracks accurately and respects constraints but is sensitive to model error;
+RL is competitive after training but may transiently violate constraints.}
+
+\begin{figure}[ht]
+\centering
+\figplaceholder{Figure placeholder: lateral position $Y$, yaw rate $\omega_z$, sideslip $\beta$ vs.\ $X$ for the DLC -- baselines.}
+\caption{Baseline tracking on the double lane change. \fillin{describe}}
+\label{fig:baseline-dlc}
+\end{figure}
+
+\section{Comparison of Hybrid Architectures (RQ1)}
+\label{sec:res-rq1}
+\fillin{Compare the three hybrids against the two baselines on tracking error,
+constraint satisfaction, computation time, robustness, and interpretability.}
+
+\begin{table}[ht]
+\centering
+\caption{Architecture comparison on the standard manoeuvres. \fillin{fill cells}}
+\label{tab:rq1}
+\sffamily\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Architecture & $e_{Y,\mathrm{RMS}}$ & Constr.\ sat.\ [\%] & Comp.\ time [ms] & Robustness & Interpretability\\
+\midrule
+Pure MPC          & \fillin{} & \fillin{} & \fillin{} & \fillin{} & high\\
+Pure RL           & \fillin{} & \fillin{} & \fillin{} & \fillin{} & low\\
+Hybrid 1 (tuned)  & \fillin{} & \fillin{} & \fillin{} & \fillin{} & \fillin{}\\
+Hybrid 2 (filter) & \fillin{} & \fillin{} & \fillin{} & \fillin{} & \fillin{}\\
+Hybrid 3 (diff.)  & \fillin{} & \fillin{} & \fillin{} & \fillin{} & \fillin{}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Effect of Torque Vectoring (RQ2)}
+\label{sec:res-rq2}
+\fillin{Quantify the with/without-TV gap for each architecture; attribute the
+improvement (torque allocation vs.\ long-horizon effects vs.\ path-tracking).}
+
+\section{Robustness to Model Mismatch (RQ3)}
+\label{sec:res-rq3}
+\fillin{Report degradation under increasing model mismatch and friction
+variation. Anticipated: hybrids degrade more gracefully than pure
+physical-model MPC.}
+
+\section{Computational Cost}
+\label{sec:res-comp}
+\fillin{Per-step solve/inference times vs.\ the sampling interval; training cost
+for RL/hybrids; real-time feasibility.}
+
+%=====================================================================
+\chapter{Discussion}
+\label{ch:discussion}
+
+\section{Interpretation of the Results}
+\fillin{What do the numbers mean for each research question? Where do hybrids
+help, where not, and why?}
+
+\section{Comparison with Existing Literature}
+\fillin{Relate to Zhang et al.~\cite{zhang2020evaluating} (over-actuated MPC
+controller comparison), Hoffmann et al.~\cite{hoffmann2024comparison} (RL vs.\ MPC on an over-actuated
+lane change), and the integration works
+\citep{gros2020data,wabersich2021predictive,romero2024actor,reiter2026ac4mpc}.}
+
+\section{Limitations and Threats to Validity}
+\fillin{Simulation-only; reward/tuning sensitivity; training stochasticity;
+generalisation across scenarios; compute constraints.}
+
+%=====================================================================
+\chapter{Conclusion}
+\label{ch:conclusion}
+
+\section{Summary of Findings}
+\fillin{2--3 paragraphs summarising the answers to RQ1--RQ3.}
+
+\section{Future Work}
+\fillin{Real-vehicle validation; the AC4MPC variant; energy efficiency as an
+added objective; harder scenarios.}
+
+%========================= ETHICS (optional chapter or section) ======
+\section{Ethics and Sustainability}
+\label{sec:ethics}
+From an ethical standpoint, autonomous vehicle control has very high safety
+requirements. Embedding hard constraints in RL via MPC encodes a ``safety
+first'' principle at the algorithmic level, and the interpretability of MPC
+mitigates RL's weakness in decision traceability. All experiments are conducted
+in simulation, and no excessive claims are made about real-road performance.
+From a sustainability standpoint, while energy efficiency is not a direct
+objective, more reliable and safer control architectures for EVs support
+broader EV adoption and a cleaner transport transition; energy efficiency may
+be added as an evaluation metric if time permits.
+
+%=========================== BIBLIOGRAPHY ============================
+\cleardoublepage
+\addcontentsline{toc}{chapter}{Bibliography}
+% ieeetr = IEEE numeric style, available in every TeX install and on Overleaf.
+% Prefer the nicer IEEEtran.bst if you like: just change the line below.
+\bibliographystyle{ieeetr}
+\bibliography{references}
+
+%============================ APPENDIX ===============================
+\appendix
+\cleardoublepage
+\pagenumbering{Roman}
+\setcounter{page}{1}
+
+\chapter{Additional Material}
+\label{app:extra}
+\fillin{Extra figures, full parameter tables, derivations, hyperparameter
+sweeps, etc.}
+
+\chapter{Draft Notes and Scratchpad}
+\label{app:scratch}
+A dumping ground while drafting. Delete before submission.
+
+\begin{scratch}[Papers to read / cite]
+\fillin{Paste citations and one-line takeaways as you read them.}
+\end{scratch}
+
+\begin{scratch}[Loose paragraphs to place later]
+\fillin{Write freely; move into the right chapter once it fits.}
+\end{scratch}
+
+% Full list of every \fillin and \todo left open:
+\listoftodos
+
+\end{document}

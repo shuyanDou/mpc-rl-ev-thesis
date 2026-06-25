@@ -1,0 +1,18 @@
+# Miniature race car — physical parameters
+# Source: josipkh/dimensionless-learning-mpc (race_car/utils/config.py,
+#         get_default_car_params), originally from Verschueren et al. 2016
+#         "Towards time-optimal race car driving using NMPC in real-time".
+#
+# This is a ~1:15.5 scale RC car. All values SI unless noted.
+
+# --- Chassis ---
+m:  0.043          # mass [kg]
+l:  0.0645161      # wheelbase / car length = 1/15.5 [m]
+lr: 0.0322581      # CG -> rear axle = l/2 [m]  (=> c1 = lr/l = 0.5)
+
+# --- Longitudinal force model  Fxd = (cm1 - cm2*v)*D - cr2*v^2 - cr0*tanh(cr3*v) ---
+cm1: 0.28          # motor force constant   [kg·m/s^2]
+cm2: 0.05          # motor force speed droop [kg/s]
+cr0: 0.011         # rolling/static drag     [kg·m/s^2]
+cr2: 0.006         # aerodynamic drag        [kg/m]
+cr3: 5.0           # tanh sharpness of static drag [s/m]

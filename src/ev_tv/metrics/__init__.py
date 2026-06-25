@@ -1,6 +1,6 @@
 """KPI and performance metrics sub-package."""
 
-from leap_ev.metrics.kpi import (
+from ev_tv.metrics.kpi import (
     passing_velocity,
     rms_tracking_error,
     max_tracking_error,

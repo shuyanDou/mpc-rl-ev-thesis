@@ -10,6 +10,8 @@ for each new variant.  This keeps results reproducible.
 |------|--------|-------------|
 | `exp01_vehicle_smoke.py` | Phase 1 | Open-loop step steering smoke test |
 | `exp02_pure_mpc_dlc.py`  | Phase 1 | Pure MPC (OLTV) closed-loop DLC |
+| `exp04_casadi_race_car.py` | Learning | CasADi 1-D race car (direct multiple-shooting) |
+| `exp05_josipkh_race_car.py` | Learning | Minimal CasADi reproduction of josipkh dimensionless-learning-mpc race_car (Frenet minimum-time NMPC) |
 
 ## Output directory convention
 

@@ -6,8 +6,8 @@ All tests are skipped until Phase 1 implementation is complete.
 import pytest
 import numpy as np
 
-from leap_ev.vehicle.params import VehicleParams
-from leap_ev.reference.dlc import generate_dlc_reference
+from ev_tv.vehicle.params import VehicleParams
+from ev_tv.reference.dlc import generate_dlc_reference
 
 
 @pytest.fixture

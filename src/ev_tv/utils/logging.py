@@ -1,4 +1,4 @@
-"""Centralised logging configuration for leap_ev.
+"""Centralised logging configuration for ev_tv.
 
 All modules should obtain their logger via get_logger(__name__) rather than
 calling logging.getLogger() directly, so format and handlers stay consistent.

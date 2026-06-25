@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from leap_ev.vehicle.planar_dt import PlanarDoubleTrackModel
+from ev_tv.vehicle.planar_dt import PlanarDoubleTrackModel
 
 
 class Simulator:

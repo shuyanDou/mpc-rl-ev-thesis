@@ -34,3 +34,9 @@ Thumbs.db
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Local environment (machine-specific absolute paths)
+.env
+
+# Generated experiment results / artifacts
+output/

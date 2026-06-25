@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from leap_ev.controllers.base import BaseController, ControlResult
-from leap_ev.vehicle.params import VehicleParams
+from ev_tv.controllers.base import BaseController, ControlResult
+from ev_tv.vehicle.params import VehicleParams
 
 
 class PureMPCController(BaseController):

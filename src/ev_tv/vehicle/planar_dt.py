@@ -24,8 +24,8 @@ from __future__ import annotations
 
 import casadi
 
-from leap_ev.vehicle.params import VehicleParams
-from leap_ev.vehicle.tyre import TyreModel
+from ev_tv.vehicle.params import VehicleParams
+from ev_tv.vehicle.tyre import TyreModel
 
 N_STATE = 6
 N_CONTROL = 4  # [delta_f, Fxd, Fyd, Mzd]

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from leap_ev.vehicle.params import VehicleParams
+from ev_tv.vehicle.params import VehicleParams
 
 
 def generate_dlc_reference(

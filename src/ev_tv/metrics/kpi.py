@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from leap_ev.controllers.base import ControlResult
+from ev_tv.controllers.base import ControlResult
 
 
 def passing_velocity(

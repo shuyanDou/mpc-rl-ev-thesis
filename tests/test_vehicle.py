@@ -6,10 +6,10 @@ All tests are skipped until Phase 1 implementation is complete.
 import pytest
 import numpy as np
 
-from leap_ev.vehicle.params import VehicleParams
-from leap_ev.vehicle.tyre import DugoffTyre
-from leap_ev.vehicle.planar_dt import PlanarDoubleTrackModel
-from leap_ev.vehicle.simulator import Simulator
+from ev_tv.vehicle.params import VehicleParams
+from ev_tv.vehicle.tyre import DugoffTyre
+from ev_tv.vehicle.planar_dt import PlanarDoubleTrackModel
+from ev_tv.vehicle.simulator import Simulator
 
 
 @pytest.fixture
