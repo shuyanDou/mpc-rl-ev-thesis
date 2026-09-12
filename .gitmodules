@@ -1,0 +1,6 @@
+[submodule "external/acados"]
+	path = external/acados
+	url = https://github.com/acados/acados.git
+[submodule "external/leap-c"]
+	path = external/leap-c
+	url = https://github.com/leap-c/leap-c.git

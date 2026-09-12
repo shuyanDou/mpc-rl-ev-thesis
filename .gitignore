@@ -40,3 +40,6 @@ Thumbs.db
 
 # Generated experiment results / artifacts
 output/
+
+# Downloaded tutorial bundles
+*.tar.gz

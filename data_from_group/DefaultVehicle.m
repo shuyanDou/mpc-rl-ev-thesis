@@ -49,7 +49,7 @@ properties
     lenFrontAxle2Front = 0.858;     %[m] length from front axle to front bumber
     width = 2.097;                  %[m] vehicle width
     frontArea = 2.58;               %[m2] frontal area
-    dragCoeff = 0.304;              %[-] air drag coefficient 
+    dragCoeff = 0.304;              %[-] air drag coefficient
 
     % wheels
     wheelRadius = 0.340;           %[m] wheel radius

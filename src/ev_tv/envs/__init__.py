@@ -1,5 +1,6 @@
-"""Gymnasium environment sub-package for DLC and future scenarios."""
+"""Gymnasium environment sub-package."""
 
-from ev_tv.envs.dlc_env import DLCEnv
+from ev_tv.envs.circle_env import CircleEnv
+from ev_tv.envs.dlc_env import DLCEnv, ResidualDLCEnv
 
-__all__ = ["DLCEnv"]
+__all__ = ["CircleEnv", "DLCEnv", "ResidualDLCEnv"]

@@ -1,7 +1,5 @@
-"""Plotting utilities for trajectory, time-series and stability analysis.
+"""Plotting helpers for the Frenet pure-MPC experiments.
 
-All functions accept an optional ax argument for embedding in larger figures.
-When ax is None a new figure is created and (fig, ax) is returned.
 Style convention: matplotlib with default rcParams; no seaborn dependency.
 """
 
@@ -13,33 +11,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-
-
-def plot_xy_trajectory(
-    traj: np.ndarray,
-    ref: np.ndarray,
-    cones: np.ndarray | None = None,
-    ax: Axes | None = None,
-) -> tuple[Figure, Axes]:
-    """Plot vehicle X–Y path against reference and optional cone layout.
-
-    Parameters
-    ----------
-    traj : np.ndarray, shape (T, 6)
-        State trajectory [vx, vy, omega_z, psi, X, Y].
-    ref : np.ndarray, shape (T, 5)
-        Reference [omega_z, beta, psi, Y, vx]; X reconstructed from vx·dt.
-    cones : np.ndarray or None, shape (N, 2)
-        Cone positions (X, Y) [m].
-    ax : matplotlib Axes or None
-
-    Returns
-    -------
-    (fig, ax)
-
-    TODO: implement (Phase 1)
-    """
-    raise NotImplementedError
 
 
 def plot_time_series(
@@ -56,39 +27,72 @@ def plot_time_series(
     signals : dict[str, np.ndarray]
         Mapping signal_name -> array of shape (T,).
     ax : matplotlib Axes or None
-
-    Returns
-    -------
-    (fig, ax)
-
-    TODO: implement (Phase 1)
     """
-    raise NotImplementedError
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(9, 4))
+    else:
+        fig = ax.figure
+    for label, y in signals.items():
+        ax.plot(t, y, label=label)
+    ax.set_xlabel("t [s]")
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    return fig, ax
 
 
-def plot_yaw_rate_and_sideslip(
+def plot_frenet_run(
+    track: Any,
+    s: np.ndarray,
+    n: np.ndarray,
+    v: np.ndarray,
+    delta: np.ndarray,
+    a_lat: np.ndarray,
     t: np.ndarray,
-    omega_z: np.ndarray,
-    beta: np.ndarray,
-    limits: dict[str, float] | None = None,
 ) -> tuple[Figure, Any]:
-    """Plot omega_z and beta on separate axes with optional saturation limits.
+    """Four-panel summary of a single closed-loop run on a Frenet track.
 
-    Parameters
-    ----------
-    t : np.ndarray, shape (T,)
-        Time vector [s].
-    omega_z : np.ndarray, shape (T,)
-        Yaw rate [rad/s].
-    beta : np.ndarray, shape (T,)
-        Sideslip angle [rad].
-    limits : dict or None
-        Optional keys "omega_z_max", "beta_max" [same units as signals].
+    Panels: (1) Cartesian centerline + lane edges + driven path,
+    (2) speed v(t), (3) lateral offset n(t) with ±n_max band,
+    (4) steering delta(t) and lateral accel a_lat(t).
 
-    Returns
-    -------
-    (fig, axes)  where axes is an array of two Axes objects
-
-    TODO: implement (Phase 1)
+    Works for any track exposing ``centerline_xy``, ``boundary_xy`` and
+    ``frenet_to_cartesian`` (``CircleTrack`` or ``SplineTrack``).
     """
-    raise NotImplementedError
+    fig, axs = plt.subplots(2, 2, figsize=(12, 9))
+
+    # (1) Cartesian path.
+    cx, cy = track.centerline_xy()
+    (ix, iy), (ox, oy) = track.boundary_xy()
+    px, py, _ = track.frenet_to_cartesian(s, n)
+    ax = axs[0, 0]
+    ax.plot(cx, cy, "k--", lw=1, label="centerline")
+    ax.plot(ix, iy, color="0.6", lw=0.8)
+    ax.plot(ox, oy, color="0.6", lw=0.8, label="lane edges")
+    ax.plot(px, py, "b-", lw=1.5, label="vehicle")
+    ax.set_aspect("equal")
+    ax.set_xlabel("X [m]"); ax.set_ylabel("Y [m]")
+    ax.set_title("Track — path"); ax.legend(); ax.grid(True, alpha=0.3)
+
+    # (2) Speed.
+    ax = axs[0, 1]
+    ax.plot(t, v, "b-")
+    ax.set_xlabel("t [s]"); ax.set_ylabel("v [m/s]")
+    ax.set_title("Speed"); ax.grid(True, alpha=0.3)
+
+    # (3) Lateral offset.
+    ax = axs[1, 0]
+    ax.plot(t, n, "b-")
+    ax.axhline(track.n_max, color="r", ls="--", lw=0.8)
+    ax.axhline(-track.n_max, color="r", ls="--", lw=0.8, label="±n_max")
+    ax.set_xlabel("t [s]"); ax.set_ylabel("n [m]")
+    ax.set_title("Lateral offset from centerline"); ax.legend(); ax.grid(True, alpha=0.3)
+
+    # (4) Steering + lateral accel.
+    ax = axs[1, 1]
+    ax.plot(t, np.degrees(delta), "g-", label="delta [deg]")
+    ax.plot(t, a_lat, "m-", label="a_lat [m/s²]")
+    ax.set_xlabel("t [s]")
+    ax.set_title("Steering & lateral acceleration"); ax.legend(); ax.grid(True, alpha=0.3)
+
+    fig.tight_layout()
+    return fig, axs

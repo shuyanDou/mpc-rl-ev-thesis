@@ -1,15 +1,13 @@
-"""Utility sub-package: logging and plotting helpers."""
+"""Utility sub-package: logging, integrators and plotting helpers."""
 
+from ev_tv.utils.integrators import integrate_erk4, rk4_step
 from ev_tv.utils.logging import get_logger
-from ev_tv.utils.plotting import (
-    plot_xy_trajectory,
-    plot_time_series,
-    plot_yaw_rate_and_sideslip,
-)
+from ev_tv.utils.plotting import plot_frenet_run, plot_time_series
 
 __all__ = [
     "get_logger",
-    "plot_xy_trajectory",
+    "integrate_erk4",
+    "rk4_step",
     "plot_time_series",
-    "plot_yaw_rate_and_sideslip",
+    "plot_frenet_run",
 ]

@@ -1,9 +1,8 @@
 """Abstract base class for all vehicle controllers.
 
-Three concrete subclasses are planned:
-  - PureMPCController  : acados OLTV, no learning
-  - PureRLController   : gymnasium-compatible policy (Phase 2)
-  - HybridController   : MPC with RL-adjusted parameters (Phase 2)
+Concrete subclasses:
+  - FrenetMPCController : acados Frenet progress-MPC, no learning
+  - (later) RL / hybrid controllers plug into the same interface
 
 All subclasses must implement act() and the three abstract properties.
 reset() has a default no-op implementation; override when the controller
@@ -31,9 +30,7 @@ class ControlResult:
     ------
     action : np.ndarray, shape [n_control]
         Control vector u to be applied at the current timestep.
-        Convention matches the vehicle model in planar_dt.py:
-        u = [delta_f, Fx_total]  for the baseline MPC formulation,
-        or a longer vector for the over-actuated variant.
+        For the Frenet kinematic MPC: u = [derD, derDelta].
 
     solver_status : int
         0  = solved to requested tolerance (acados ACADOS_SUCCESS).
@@ -102,7 +99,7 @@ class BaseController(ABC):
         have semantic structure: Q_diag, R_diag, terminal weight, etc.
         Using a dict lets the hybrid controller apply partial updates
         (e.g. only adjust Q) without requiring a fixed global ordering.
-        pure_mpc and pure_rl controllers ignore this argument.
+        The (non-learning) Frenet MPC ignores this argument.
 
     horizon N
         Not in the base class.  N is a property of MPC controllers only;
@@ -131,22 +128,12 @@ class BaseController(ABC):
         Parameters
         ----------
         state : np.ndarray, shape [n_state]
-            Current vehicle state vector.
-            Convention (Wenliang 2020 IEEE TVT, eq. 17a):
-            [vx, vy, omega_z, psi, X, Y]
-            where vx/vy are longitudinal/lateral velocity in body frame,
-            omega_z is yaw rate, psi is yaw angle, X/Y are global position.
+            Current vehicle state vector. For the Frenet kinematic MPC:
+            [s, n, alpha, v, D, delta].
 
-        reference : np.ndarray or None, shape [N+1, 5]
-            Reference trajectory for the upcoming prediction horizon.
-            Rows are timesteps k = 0 … N.
-            Columns (Wenliang 2020 IEEE TVT, eq. 15c / 16c / 17c):
-              col 0 : omega_z_ref  – reference yaw rate   [rad/s]
-              col 1 : beta_ref     – reference side-slip angle [rad]
-              col 2 : psi_ref      – reference yaw angle  [rad]
-              col 3 : Y_ref        – reference lateral position [m]
-              col 4 : vx_ref       – reference longitudinal speed [m/s]
-            Pass None for pure RL controllers.
+        reference : np.ndarray or None
+            Optional reference for the horizon. The Frenet progress-MPC writes
+            its arc-length carrot internally, so it ignores this (pass None).
 
         params : dict[str, np.ndarray] or None
             Run-time parameter adjustments from an RL policy (hybrid mode).
@@ -165,9 +152,8 @@ class BaseController(ABC):
         """Reset internal state at the start of a new episode.
 
         Override in subclasses that maintain:
-        - MPC warm-start solutions (PureMPCController)
-        - RNN / transformer hidden states (PureRLController)
-        - Both (HybridController)
+        - MPC warm-start solutions (FrenetMPCController)
+        - RNN / transformer hidden states (future RL controllers)
 
         Parameters
         ----------
@@ -182,7 +168,7 @@ class BaseController(ABC):
         """Human-readable controller name for logging and plot legends.
 
         Defaults to the class name.  Override in subclasses to include
-        hyperparameter details, e.g. "PureMPC_N20_OLTV".
+        hyperparameter details, e.g. "FrenetMPC_N50".
         """
         return self.__class__.__name__
 
@@ -196,7 +182,7 @@ class BaseController(ABC):
     def dt(self) -> float:
         """Control sampling interval [seconds].
 
-        Must match the discretisation timestep of the vehicle simulator
+        Must match the discretisation timestep of the env plant
         and the acados OCP formulation.
         """
         ...
