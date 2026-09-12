@@ -41,6 +41,28 @@ python experiments/exp10_ev_dlc_mpc.py --speed-kmh 70
 python experiments/exp11_ev_dlc_sac.py --method pure_sac --tv on --smoke
 ```
 
+## External dependencies and the leap-c patch
+
+`external/acados` and `external/leap-c` are submodules pinned to upstream
+commits. All thesis-specific work inside leap-c (the `race_car` / MPCC
+examples, the `scripts/race_car/exp01`-`exp10` experiment drivers and the
+`diff_mpc` / `sac_fop` modifications) lives in `external/leap-c-thesis.patch`
+rather than in a fork, so it is version-controlled here:
+
+```bash
+git submodule update --init --recursive   # checks out leap-c at cf0618f
+git -C external/leap-c apply ../leap-c-thesis.patch
+```
+
+The patch is generated against leap-c `cf0618f` and reproduces the working
+tree exactly. To regenerate it after further changes to leap-c:
+
+```bash
+git -C external/leap-c add -A -- . ':(exclude)external'
+git -C external/leap-c diff --cached --binary HEAD -- . ':(exclude)external' \
+    > external/leap-c-thesis.patch
+```
+
 ## Repository layout
 
 ```
@@ -56,5 +78,5 @@ thesis/
 ├── tests/                # pytest unit tests
 ├── data/                 # experiment outputs (gitignored)
 ├── notebooks/            # Jupyter notebooks (gitignored)
-└── external/             # acados, leap-c (git submodules / installs)
+└── external/           # acados, leap-c submodules + leap-c-thesis.patch
 ```
