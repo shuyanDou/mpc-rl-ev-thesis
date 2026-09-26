@@ -19886,6 +19886,2646 @@ index 0000000..dcfb04b
 +
 +if __name__ == "__main__":
 +    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/README.md b/scripts/race_car/exp10_mpcc_mu_p0/README.md
+new file mode 100644
+index 0000000..88ce22d
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/README.md
+@@ -0,0 +1,56 @@
++# exp09：0.2 s MPCC + 一次 10k SAC-FOP smoke
++
++本目录是 2026-09-10 重做实验的入口。上一级旧 `exp09_mpcc_mu.py` 是历史实验脚本，其 0.02 s 配置、旧模式与本轮不通用。
++
++所有结果和编译产物写入 `external/leap-c/output/exp09_mpcc_mu`。脚本从自己的路径解析项目根目录，不依赖工作目录；自动设置 acados 动态库路径。使用项目已有的虚拟环境。
++
++```bash
++cd /home/shuyan/thesis/external/leap-c
++/home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/baseline.py
++/home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/smoke.py
++/home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/audit.py
++/home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/analyze.py
++```
++
++输出目录已存在时基线/训练/审计入口拒绝覆盖，分析入口可以重跑。以上命令是复现顺序，本轮已经生成的结果无需重新训练。smoke 的预算固定为 10,000 环境步，没有 formal 模式。
++
++## 固定实验配置
++
++- μ box=[0.080,0.200]，间隔0.010，共13点；默认μ=0.100。
++- 环境控制周期0.2 s；控制在周期内保持不变，10个RK4子步仅作积分。
++- Frenet MPCC v2，2 s/10段，SQP、EXACT Hessian、PROJECT正则化，tol_stat=1e-4。前向PROJECT与独立后向无正则化EXACT敏感度solver分离。
++- 固定变化率权重 r_D=0.01、r_delta=0.05；其余原MPCC权重不变。这个调整是让0.2 s基线完赛的组成部分，不能解释成仅改变dt的实验。
++- mismatch：Cm1×0.85、Cr0×1.30、Cr2×1.30，与此前race car设置一致。
++- `120*ds - 186*dt + 30*completion - 150*violation`。
++- 每个扫描μ、每次验证新建独立controller/solver；ctx从None开始。
++- 环境从s=-2 m出发。`elapsed_s`包含起步段；`lap_time_interp_s`是s=0至s=L的线性插值一圈时间。
++
++## 文件
++
++- `common.py`：环境、控制器、轨迹记录和圈时定义。
++- `baseline.py`：纯MPCC扫描，可用`--probe`做单点基线预检。
++- `instrumented_trainer.py`：复制本地SAC-FOP更新循环并添加诊断，损失与更新顺序不变；全失败batch跳过，避免空均值NaN。
++- `smoke.py`：唯一一次10k训练和独立验证。
++- `audit.py`：无训练的积分加密、默认μ重复、中心差分灵敏度检查。
++- `analyze.py`：只读CSV，生成中文报告、对照表及PNG/PDF图。
++
++## 阅读结果
++
++优先阅读输出目录的 [SUMMARY.md](../../../output/exp09_mpcc_mu/SUMMARY.md)，其中逐条列出23项原因、证据、改进与验证方法；补充数表在 `analysis/ANALYSIS.md`、`analysis/summary.json` 和 `analysis/offline_summary.json`，操作记录在 `EXPERIMENT_LOG.md`。
++
++### 已完成实验的离线后处理（不训练、不调用solver）
++
++```bash
++cd /home/shuyan/thesis/external/leap-c
++LD_LIBRARY_PATH=/home/shuyan/thesis/external/acados/lib /home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/offline_diagnostics.py
++/home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/analyze.py
++/home/shuyan/thesis/.venv/bin/python scripts/race_car/exp09_mpcc_mu/check_outputs.py
++python3 scripts/race_car/exp09_mpcc_mu/write_report.py
++python3 scripts/race_car/exp09_mpcc_mu/status.py
++```
++
++`offline_diagnostics.py`读取本地保存的replay/checkpoint，用已有critic权重做离线前向/梯度诊断；不创建环境或控制器、不更新权重。`write_report.py`汇总报告与输入哈希清单。前面的`audit.py`会调用solver，不属于这组离线命令。
++
++**日志兼容性：** 上游 `zero_dudp_perc` 实际是**非零比例**。本轮保留此列以便对照cartpole，另记 `dudp_zero_fraction`、`physical_dudp_zero_fraction`。后者只统计真实的两维控制，排除虚拟v_theta。所有梯度比例都在求解成功样本中计算，失败比例单独记录。
++
++**限制：** 一次10k smoke只能诊断当前设置，不是跨种子收敛结论。默认物理μ熵目标不可达的问题会保留在这一次训练中取证；没有额外的熵修复对照训练。
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/__main__.py b/scripts/race_car/exp10_mpcc_mu_p0/__main__.py
+new file mode 100644
+index 0000000..39172b9
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/__main__.py
+@@ -0,0 +1,12 @@
++"""Directory entry point: python .../exp09_mpcc_mu {sweep,smoke,audit,analyze}."""
++import argparse
++import runpy
++import sys
++from pathlib import Path
++
++parser=argparse.ArgumentParser(description=__doc__)
++parser.add_argument('mode',choices=['sweep','smoke','audit','analyze'])
++args,remaining=parser.parse_known_args()
++entry=Path(__file__).parent/({'sweep':'baseline'}.get(args.mode,args.mode)+'.py')
++sys.argv=[str(entry),*remaining]
++runpy.run_path(str(entry),run_name='__main__')
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/analyze.py b/scripts/race_car/exp10_mpcc_mu_p0/analyze.py
+new file mode 100644
+index 0000000..542f04d
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/analyze.py
+@@ -0,0 +1,270 @@
++"""Read-only analysis of one stage run (checklist 3.2, 8.2, 23). Creates no solver or env.
++
++Produces, per run directory:
++    validations.csv   every checkpoint with its lexicographic acceptance key (3.2)
++    summary.json      the verdicts, including the failure -> low-Q -> actor link (8.2)
++    ANALYSIS.md       a readable report
++    panels.png        entropy/alpha, mu, Q by transition kind, gradient balance
++"""
++from common import *
++import argparse
++import csv
++import math
++
++BASELINE = 'baseline_dt010_n20_reward600'
++
++
++def read_csv(path):
++    if not path.is_file():
++        return []
++    with path.open() as f:
++        return list(csv.DictReader(f))
++
++
++def col(rows, key):
++    out = []
++    for r in rows:
++        v = r.get(key, '')
++        try:
++            out.append(float(v))
++        except (TypeError, ValueError):
++            out.append(float('nan'))
++    return np.array(out)
++
++
++def analyse(run: Path):
++    cfg = json.loads((run / 'run_config.json').read_text())
++    grad = read_csv(run / 'gradient_log.csv')
++    episodes = read_csv(run / 'train_episode_log.csv')
++    vals = sorted((json.loads(p.read_text()) for p in run.glob('validation_*.json')),
++                  key=lambda v: v['timestamp'])
++    base = {round(r['mu'], 4): r for r in
++            json.loads((OUTPUT / BASELINE / 'results.json').read_text())}
++    start = base[round(MU_START, 4)]
++    oracle_a = base[round(ORACLE_MU_A_LAT_COMPLIANT, 4)]
++    oracle_b = base[round(ORACLE_MU_ACCEPTANCE_RULE, 4)]
++
++    # ------------------------------------------------- 3.2 lexicographic checkpoint choice
++    rows = []
++    for v in vals:
++        rows.append(dict(step=v['timestamp'], mu=v['mu'], mu_std=v['mu_std'],
++                         completion=v['completion'], violation=v['violation'],
++                         timeout=v['timeout'],
++                         nominal_boundary_violations=v['nominal_boundary_violations'],
++                         solver_failures=v['solver_failures'], fallback_count=v['fallback_count'],
++                         lap_time_interp_s=v['lap_time_interp_s'], score=v['score'],
++                         max_abs_n=v['max_abs_n'], is_acceptable=v['is_acceptable'],
++                         acceptance_key=str(v['acceptance_key'])))
++    save_csv(run / 'validations.csv', rows)
++    acceptable = [v for v in vals if v['is_acceptable']]
++    best = min(acceptable, key=acceptance_key) if acceptable else None
++    best_by_return = max(vals, key=lambda v: v['score'])
++
++    # --------------------------------------------------------- 8.2 failure-learning link
++    q_s, q_v, q_t = (col(grad, f'Q_{k}') for k in ('success', 'violation', 'timeout'))
++    q_n = col(grad, 'Q_nonterminal')
++    link = dict(
++        n_updates=len(grad),
++        updates_with_violation_sample=int(np.isfinite(q_v).sum()),
++        updates_with_timeout_sample=int(np.isfinite(q_t).sum()),
++        updates_with_success_sample=int(np.isfinite(q_s).sum()),
++        mean_Q_nonterminal=float(np.nanmean(q_n)) if len(q_n) else None,
++        mean_Q_success=float(np.nanmean(q_s)) if np.isfinite(q_s).any() else None,
++        mean_Q_violation=float(np.nanmean(q_v)) if np.isfinite(q_v).any() else None,
++        mean_Q_timeout=float(np.nanmean(q_t)) if np.isfinite(q_t).any() else None)
++    if link['mean_Q_violation'] is not None and link['mean_Q_success'] is not None:
++        link['violation_Q_below_success_Q'] = link['mean_Q_violation'] < link['mean_Q_success']
++    else:
++        link['violation_Q_below_success_Q'] = None
++        link['why_undetermined'] = ('no violation and/or no completion transition reached a '
++                                    'minibatch in this run')
++
++    # ----------------------------------------------------------- 9 / 23.1 entropy + alpha
++    gap = col(grad, 'entropy_gap_z')
++    alpha = col(grad, 'alpha')
++    mu_mean, mu_std = col(grad, 'mu_mean'), col(grad, 'mu_std')
++    gq, ge = col(grad, 'actor_q_grad_norm'), col(grad, 'actor_entropy_grad_norm')
++    ratio = np.where(gq > 0, ge / np.maximum(gq, 1e-30), np.nan)
++    released = col(grad, 'actor_released') > 0.5
++    entropy = dict(
++        target_entropy=cfg['entropy']['target_entropy'],
++        entropy_gap_z_first=float(gap[0]) if len(gap) else None,
++        entropy_gap_z_last=float(gap[-1]) if len(gap) else None,
++        entropy_gap_z_min=float(np.nanmin(gap)) if len(gap) else None,
++        entropy_gap_z_negative_fraction=float(np.nanmean(gap < 0)) if len(gap) else None,
++        alpha_first=float(alpha[0]) if len(alpha) else None,
++        alpha_last=float(alpha[-1]) if len(alpha) else None,
++        alpha_change_pct=(float(100 * (alpha[-1] / alpha[0] - 1)) if len(alpha) and alpha[0] else None),
++        # exp09's signature failure: gap always negative -> alpha forced up forever.
++        exp09_signature_reproduced=bool(len(gap) and np.nanmean(gap < 0) > 0.5))
++    gradients = dict(
++        updates_with_actor_released=int(released.sum()),
++        entropy_over_q_grad_ratio_median=(float(np.nanmedian(ratio[released]))
++                                          if released.any() else None),
++        entropy_dominates_fraction=(float(np.nanmean(ratio[released] > 1)) if released.any() else None),
++        cosine_conflict_fraction=(float(np.nanmean(col(grad, 'actor_gradient_cosine')[released] < 0))
++                                   if released.any() else None),
++        physical_dudp_norm_median=float(np.nanmedian(col(grad, 'physical_dudp_norm'))) if grad else None,
++        dudp_nonzero_fraction_min=float(np.nanmin(col(grad, 'dudp_nonzero_fraction'))) if grad else None,
++        solver_failure_fraction_mean=float(np.nanmean(col(grad, 'solver_failure_fraction'))) if grad else None,
++        critic_dropped_nonterminal_fraction_max=(float(np.nanmax(
++            col(grad, 'critic_dropped_nonterminal_fraction'))) if grad else None),
++        critic_updates=float(col(grad, 'critic_updates')[-1]) if grad else 0.0,
++        actor_updates=float(col(grad, 'actor_updates')[-1]) if grad else 0.0,
++        alpha_updates=float(col(grad, 'alpha_updates')[-1]) if grad else 0.0)
++
++    ep = dict(episodes=len(episodes),
++              completion_rate=float(np.nanmean(col(episodes, 'completion'))) if episodes else None,
++              violation_rate=float(np.nanmean(col(episodes, 'violation'))) if episodes else None,
++              timeout_rate=float(np.nanmean(col(episodes, 'timeout'))) if episodes else None,
++              nominal_violation_episodes=(int((col(episodes, 'nominal_boundary_violations') > 0).sum())
++                                          if episodes else None))
++
++    summary = dict(
++        run=run.name, stage=cfg['stage'], steps=cfg['steps'], lr_pi=cfg['trainer']['lr_pi'],
++        gamma=cfg['trainer']['gamma'], mu_box=cfg['entropy']['mu_box'], mu_start=MU_START,
++        reference=dict(start_mu=MU_START, start_lap_s=start['lap_time_interp_s'],
++                       oracle_a_lat_compliant_mu=ORACLE_MU_A_LAT_COMPLIANT,
++                       oracle_a_lat_compliant_lap_s=oracle_a['lap_time_interp_s'],
++                       oracle_acceptance_rule_mu=ORACLE_MU_ACCEPTANCE_RULE,
++                       oracle_acceptance_rule_lap_s=oracle_b['lap_time_interp_s']),
++        validations=len(vals), acceptable_validations=len(acceptable),
++        best_acceptable=(dict(step=best['timestamp'], mu=best['mu'],
++                              lap_time_interp_s=best['lap_time_interp_s'],
++                              key=best['acceptance_key']) if best else None),
++        best_by_return_only=dict(step=best_by_return['timestamp'], mu=best_by_return['mu'],
++                                 score=best_by_return['score'],
++                                 lap_time_interp_s=best_by_return['lap_time_interp_s'],
++                                 is_acceptable=best_by_return['is_acceptable']),
++        episodes=ep, entropy=entropy, gradients=gradients, failure_learning_link=link)
++    if best and best['lap_time_interp_s']:
++        summary['lap_vs_start_pct'] = float(
++            100 * (best['lap_time_interp_s'] / start['lap_time_interp_s'] - 1))
++        summary['lap_vs_oracle_a_lat_pct'] = float(
++            100 * (best['lap_time_interp_s'] / oracle_a['lap_time_interp_s'] - 1))
++    save_json(run / 'summary.json', summary)
++    plot(run, grad, vals, start, oracle_a, oracle_b)
++    write_report(run, summary, rows)
++    return summary
++
++
++def plot(run, grad, vals, start, oracle_a, oracle_b):
++    import matplotlib
++    matplotlib.use('Agg')
++    import matplotlib.pyplot as plt
++    if not grad:
++        return
++    t = col(grad, 'timestamp')
++    fig, ax = plt.subplots(2, 2, figsize=(12, 7))
++    a = ax[0, 0]
++    a.plot(t, col(grad, 'normalized_entropy_z'), label='normalized H(z)')
++    a.axhline(-2.0, color='k', ls='--', lw=.8, label='target -2')
++    a.axhline(2 * math.log(2), color='r', ls=':', lw=.8, label='upper bound 2ln2')
++    a.set_title('entropy in z coordinates (9)'); a.set_xlabel('env step'); a.legend(fontsize=7)
++    a = ax[0, 1]
++    a.plot(t, col(grad, 'alpha'), label='alpha')
++    a.set_title('temperature (9 / 13)'); a.set_xlabel('env step'); a.legend(fontsize=7)
++    a = ax[1, 0]
++    a.plot(t, col(grad, 'mu_mean'), label='batch mu mean')
++    a.fill_between(t, col(grad, 'mu_mean') - col(grad, 'mu_std'),
++                   col(grad, 'mu_mean') + col(grad, 'mu_std'), alpha=.2, label='+-std')
++    for v, c, lab in ((MU_START, 'grey', f'start {MU_START}'),
++                      (ORACLE_MU_A_LAT_COMPLIANT, 'g', f'oracle(a_lat) {ORACLE_MU_A_LAT_COMPLIANT}'),
++                      (ORACLE_MU_ACCEPTANCE_RULE, 'b', f'oracle(3.2) {ORACLE_MU_ACCEPTANCE_RULE}'),
++                      (0.085, 'r', 'off-track 0.085')):
++        a.axhline(v, color=c, ls='--', lw=.8, label=lab)
++    a.plot([v['timestamp'] for v in vals], [v['mu'] for v in vals], 'ko', ms=4,
++           label='greedy mu at validation')
++    a.set_ylim(MU_BOX_TRAIN[0] - .002, MU_BOX_TRAIN[1] + .002)
++    a.set_title('mu (16 / 25)'); a.set_xlabel('env step'); a.legend(fontsize=6)
++    a = ax[1, 1]
++    for k, lab in (('Q_nonterminal', 'nonterminal'), ('Q_success', 'completion'),
++                   ('Q_violation', 'violation'), ('Q_timeout', 'timeout')):
++        y = col(grad, k)
++        if np.isfinite(y).any():
++            a.plot(t, y, '.', ms=3, label=lab)
++    a.set_title('Q by transition kind (8.2)'); a.set_xlabel('env step'); a.legend(fontsize=7)
++    fig.tight_layout()
++    fig.savefig(run / 'panels.png', dpi=130)
++    plt.close(fig)
++
++
++def write_report(run, s, rows):
++    e, g, l = s['entropy'], s['gradients'], s['failure_learning_link']
++    lines = [f"# {run.name} 分析（清单 3.2 / 8.2 / 9 / 23）", '',
++             f"stage={s['stage']} steps={s['steps']} lr_pi={s['lr_pi']} gamma={s['gamma']} "
++             f"box={s['mu_box']} 起始 μ={s['mu_start']}", '',
++             '## 参照标尺', '',
++             '| 量 | μ | 一圈(s) |', '|---|---:|---:|',
++             f"| 训练起点 | {s['reference']['start_mu']} | {s['reference']['start_lap_s']:.4f} |",
++             f"| oracle（a_lat 合规，box 内部） | {s['reference']['oracle_a_lat_compliant_mu']} | "
++             f"{s['reference']['oracle_a_lat_compliant_lap_s']:.4f} |",
++             f"| oracle（仅 §3.2 词典序，box 边界） | {s['reference']['oracle_acceptance_rule_mu']} | "
++             f"{s['reference']['oracle_acceptance_rule_lap_s']:.4f} |", '',
++             '## checkpoint（§3.2 词典序，不按 return）', '',
++             '| 步 | μ | 完赛 | 越界 | 超时 | 0.12越界 | solver失败 | fallback | 一圈(s) | return | 合格 |',
++             '|---:|---:|---|---|---|---:|---:|---:|---:|---:|---|']
++    for r in rows:
++        lap = r['lap_time_interp_s']
++        lines.append(f"| {int(r['step'])} | {r['mu']:.6f} | {r['completion']} | {r['violation']} | "
++                     f"{r['timeout']} | {int(r['nominal_boundary_violations'])} | "
++                     f"{int(r['solver_failures'])} | {int(r['fallback_count'])} | "
++                     f"{(f'{lap:.4f}' if lap else '—')} | {r['score']:.2f} | {r['is_acceptable']} |")
++    lines += ['', f"合格 checkpoint {s['acceptable_validations']}/{s['validations']}。"]
++    if s['best_acceptable']:
++        lines.append(f"词典序最优：step {int(s['best_acceptable']['step'])}，μ={s['best_acceptable']['mu']:.6f}，"
++                     f"一圈 {s['best_acceptable']['lap_time_interp_s']:.4f} s"
++                     + (f"（相对起点 {s['lap_vs_start_pct']:+.3f}%，相对 a_lat-oracle "
++                        f"{s['lap_vs_oracle_a_lat_pct']:+.3f}%）" if 'lap_vs_start_pct' in s else ''))
++    b = s['best_by_return_only']
++    lines += [f"仅按 scalar return 选会得到：step {int(b['step'])}，μ={b['mu']:.6f}，"
++              f"return {b['score']:.2f}，合格={b['is_acceptable']}。"
++              " 两者不同就说明 §3.2 的词典序选择起了作用。", '',
++              '## §9 熵与温度', '',
++              f"- target_entropy = {e['target_entropy']}（z 坐标，上界 2ln2 = {2*math.log(2):.4f}）",
++              f"- entropy_gap_z：首 {e['entropy_gap_z_first']}，末 {e['entropy_gap_z_last']}，"
++              f"最小 {e['entropy_gap_z_min']}，为负的比例 {e['entropy_gap_z_negative_fraction']}",
++              f"- alpha：{e['alpha_first']} → {e['alpha_last']}"
++              + (f"（{e['alpha_change_pct']:+.2f}%）" if e['alpha_change_pct'] is not None else ''),
++              f"- **是否重现 exp09 的病征（gap 长期为负、α 被强推）**：{e['exp09_signature_reproduced']}", '',
++              '## §8.2 失败学习链路', '',
++              f"- 更新数 {l['n_updates']}；含完赛样本 {l['updates_with_success_sample']}，"
++              f"含越界样本 {l['updates_with_violation_sample']}，含超时样本 {l['updates_with_timeout_sample']}",
++              f"- 平均 Q：非终止 {l['mean_Q_nonterminal']}，完赛 {l['mean_Q_success']}，"
++              f"越界 {l['mean_Q_violation']}，超时 {l['mean_Q_timeout']}",
++              f"- **越界 Q < 完赛 Q**：{l['violation_Q_below_success_Q']}"
++              + (f"（{l['why_undetermined']}）" if 'why_undetermined' in l else ''), '',
++              '## §23.1 梯度与可靠性', '',
++              f"- actor 已释放的更新数 {g['updates_with_actor_released']}"
++              f"（critic {g['critic_updates']:.0f} / actor {g['actor_updates']:.0f} / alpha {g['alpha_updates']:.0f}）",
++              f"- 熵/Q 梯度范数比中位数 {g['entropy_over_q_grad_ratio_median']}，"
++              f"熵更大的比例 {g['entropy_dominates_fraction']}，方向冲突比例 {g['cosine_conflict_fraction']}",
++              f"- physical du/dμ 范数中位数 {g['physical_dudp_norm_median']}，"
++              f"非零比例最小值 {g['dudp_nonzero_fraction_min']}",
++              f"- solver 失败比例均值 {g['solver_failure_fraction_mean']}，"
++              f"critic 丢弃非终止样本比例最大值 {g['critic_dropped_nonterminal_fraction_max']}", '',
++              '## 训练 episode', '',
++              f"- {s['episodes']['episodes']} 个完整 episode：完赛率 {s['episodes']['completion_rate']}，"
++              f"越界率 {s['episodes']['violation_rate']}，超时率 {s['episodes']['timeout_rate']}，"
++              f"有 0.12 越界的 episode {s['episodes']['nominal_violation_episodes']} 个", '',
++              '![panels](panels.png)', '']
++    (run / 'ANALYSIS.md').write_text('\n'.join(lines))
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('runs', nargs='+', help='run directory names under output/exp10_mpcc_mu_p0')
++    args = p.parse_args()
++    for name in args.runs:
++        s = analyse(OUTPUT / name)
++        print(json.dumps({k: v for k, v in s.items()
++                          if k in ('run', 'stage', 'steps', 'acceptable_validations',
++                                   'best_acceptable', 'lap_vs_start_pct',
++                                   'lap_vs_oracle_a_lat_pct')}, indent=2), flush=True)
++        print('  entropy:', json.dumps(s['entropy']), flush=True)
++        print('  link   :', json.dumps(s['failure_learning_link']), flush=True)
++        print('  grads  :', json.dumps(s['gradients']), flush=True)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/audit.py b/scripts/race_car/exp10_mpcc_mu_p0/audit.py
+new file mode 100644
+index 0000000..8f8d300
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/audit.py
+@@ -0,0 +1,215 @@
++"""Sensitivity audit redone for the P0 configuration (checklist 20). No training.
++
++Required by 20 to be rerun after dt=0.1, N=20, the new integration precision, the new mu box,
++the warm-start fix and the terminal/replay fix -- all of which are in place.
++
++Per probe state: the analytic du/dmu from the backward solver against central finite
++differences at seven epsilons, in float32 and float64, with mu+eps and mu-eps each starting
++from an INDEPENDENT deepcopy of the same warm-start context and using their own solver, so
++neither can see the other's iterate.
++"""
++from common import *
++from copy import deepcopy
++import argparse
++import csv
++import casadi as ca
++from leap_c.examples.race_car.bicycle_model import (
++    define_a_long_a_lat_exprs, ALAT_MAX_DEFAULT, ALONG_MAX_DEFAULT, N_MAX_DEFAULT,
++    THROTTLE_MIN_DEFAULT, THROTTLE_MAX_DEFAULT, DELTA_MIN_DEFAULT, DELTA_MAX_DEFAULT,
++)
++
++EPSILONS = [1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3]
++PROBE_MUS = [0.05, 0.08, 0.085]     # training start, oracle, the sieve hole that crashes
++S_COUNTEREXAMPLE = 1.94             # exp09's worst finite-difference state
++
++_x = ca.SX.sym('x', 6)
++_al, _at = define_a_long_a_lat_exprs(_x, None)
++_accel = ca.Function('accel', [_x], [_al, _at])
++_LH = np.array([-ALONG_MAX_DEFAULT, -ALAT_MAX_DEFAULT, -N_MAX_DEFAULT,
++                THROTTLE_MIN_DEFAULT, DELTA_MIN_DEFAULT])
++_UH = np.array([ALONG_MAX_DEFAULT, ALAT_MAX_DEFAULT, N_MAX_DEFAULT,
++                THROTTLE_MAX_DEFAULT, DELTA_MAX_DEFAULT])
++_H_NAMES = ['a_long', 'a_lat', 'e_c', 'D', 'delta']
++
++
++def select_probe_steps(traj: list[dict]) -> dict[str, int]:
++    """Pick one step index per state category required by 20 (0-based into ``traj``)."""
++    s = np.array([float(r['x0']) for r in traj])
++    n = np.array([float(r['x1']) for r in traj])
++    v = np.array([float(r['x3']) for r in traj])
++    delta = np.array([float(r['x5']) for r in traj])
++    a_lat = np.array([float(_accel(np.array([float(r[f'x{i}']) for i in range(6)]))[1])
++                      for r in traj])
++    on_track = s > 0.0
++    idx = np.flatnonzero(on_track)
++    pick = lambda arr, want_max: int(idx[np.argmax(arr[idx])] if want_max
++                                     else idx[np.argmin(arr[idx])])
++    return {
++        'launch': 0,
++        's_1p94_counterexample': int(np.argmin(np.abs(s - S_COUNTEREXAMPLE))),
++        'straight': pick(np.abs(delta), False),
++        'corner': pick(np.abs(a_lat), True),
++        'slowest': pick(v, False),
++        'near_boundary': pick(np.abs(n), True),
++    }
++
++
++def active_constraint_summary(ctx, n_horizon, index=0):
++    """Which soft path constraints are at (or past) their bound along the plan."""
++    x = np.asarray(ctx.iterate.x).reshape(-1, n_horizon + 1, NX_MPCC_V2)[index]
++    h = np.empty((n_horizon + 1, 5))
++    for k in range(n_horizon + 1):
++        al, at = _accel(x[k, :6])
++        h[k] = [float(al), float(at), x[k, 1], x[k, 4], x[k, 5]]
++    tol = 1e-6
++    near = (h >= _UH - tol) | (h <= _LH + tol)
++    beyond = (h > _UH + tol) | (h < _LH - tol)
++    sl = np.asarray(ctx.iterate.sl).reshape(len(np.atleast_2d(ctx.iterate.sl)), -1)[index]
++    su = np.asarray(ctx.iterate.su).reshape(len(np.atleast_2d(ctx.iterate.su)), -1)[index]
++    return dict(
++        active_names='|'.join(nm for j, nm in enumerate(_H_NAMES) if near[:, j].any()) or 'none',
++        beyond_names='|'.join(nm for j, nm in enumerate(_H_NAMES) if beyond[:, j].any()) or 'none',
++        n_active_stage_constraints=int(near.sum()),
++        n_beyond_stage_constraints=int(beyond.sum()),
++        max_slack_lower=float(np.abs(sl).max()), max_slack_upper=float(np.abs(su).max()))
++
++
++def snapshots_for(mu, steps, kwargs, dtype):
++    """Re-run the deterministic rollout and deepcopy the warm-start ctx at the wanted steps.
++
++    ``ctx_before`` is the context the ONLINE solve used at that step, i.e. the previous
++    step's solution; the audit re-solves from exactly that, so it audits the sensitivity at
++    the state/warm-start pair that deployment actually visits.
++    """
++    controller = make_controller(**kwargs)
++    env = make_env()
++    obs, _ = env.reset(seed=0)
++    ctx = None
++    out = {}
++    wanted = {v: k for k, v in steps.items()}
++    for step in range(max(steps.values()) + 1):
++        if step in wanted:
++            out[wanted[step]] = (obs.copy(), deepcopy(ctx))
++        with torch.no_grad():
++            ctx, u = controller(torch.tensor(obs, dtype=dtype)[None],
++                                torch.tensor([[mu]], dtype=dtype), ctx=ctx)
++        obs, _, te, tr, _ = env.step(u.numpy()[0])
++        if te or tr:
++            break
++    env.close()
++    del controller
++    return out
++
++
++def audit_one(mu, dtype, kwargs, out_rows):
++    base = OUTPUT / 'baseline_dt010_n20_reward600'
++    with (base / f'trajectory_mu{mu:.4f}.csv').open() as f:
++        traj = list(csv.DictReader(f))
++    steps = select_probe_steps(traj)
++    snaps = snapshots_for(mu, steps, kwargs, dtype)
++    analytic_controller = make_controller(**kwargs)
++    fd_controllers = {sign: make_controller(**kwargs) for sign in (-1, 1)}
++    tag = 'float64' if dtype == torch.float64 else 'float32'
++    for name, (obs, prior) in snaps.items():
++        ob = torch.tensor(obs, dtype=dtype)[None]
++        ctx_a, u_a = analytic_controller(ob, torch.tensor([[mu]], dtype=dtype, requires_grad=True),
++                                        ctx=deepcopy(prior))
++        jac = analytic_controller.jacobian_action_param(ctx_a)[0, :, 0]
++        residuals = solver_residuals(analytic_controller)
++        active = active_constraint_summary(ctx_a, kwargs['n'])
++        status_a = int(np.asarray(ctx_a.status).reshape(-1)[0])
++        for eps in EPSILONS:
++            actions, statuses = [], []
++            for sign in (-1, 1):
++                with torch.no_grad():
++                    ct, act = fd_controllers[sign](
++                        ob, torch.tensor([[mu + sign * eps]], dtype=dtype),
++                        ctx=deepcopy(prior))   # independent copy per side, per epsilon
++                actions.append(act.numpy()[0].astype(np.float64))
++                statuses.append(int(np.asarray(ct.status).reshape(-1)[0]))
++            fd = (actions[1] - actions[0]) / (2 * eps)
++            ja = np.asarray(jac[:2], dtype=np.float64)
++            out_rows.append(dict(
++                probe_mu=mu, dtype=tag, state=name, step=steps[name], s=float(obs[0]),
++                n=float(obs[1]), v=float(obs[3]), eps=eps,
++                status=status_a, status_minus=statuses[0], status_plus=statuses[1],
++                analytic_du0_dmu=float(ja[0]), analytic_du1_dmu=float(ja[1]),
++                analytic_dvtheta_dmu=float(jac[2]),
++                fd_du0_dmu=float(fd[0]), fd_du1_dmu=float(fd[1]),
++                relative_error=float(np.linalg.norm(ja - fd) / (np.linalg.norm(fd) + 1e-12)),
++                cosine=float(np.dot(ja, fd) / (np.linalg.norm(ja) * np.linalg.norm(fd) + 1e-20)),
++                analytic_norm=float(np.linalg.norm(ja)), fd_norm=float(np.linalg.norm(fd)),
++                kkt_stat=float(residuals[0]), kkt_eq=float(residuals[1]),
++                kkt_ineq=float(residuals[2]), kkt_comp=float(residuals[3]), **active))
++    del analytic_controller, fd_controllers
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--name', default='audit_sensitivity')
++    args = p.parse_args()
++    out = OUTPUT / args.name
++    out.mkdir(exist_ok=False)
++    rows = []
++    for dtype in (torch.float32, torch.float64):
++        kwargs = dict(solver='SQP', n=N_HORIZON, horizon=T_HORIZON, tol=1e-4, rate_scale=1e4,
++                      exact=True, mu_bounds=MU_BOX_TRAIN, mu_default=MU_START, threads=1)
++        for mu in PROBE_MUS:
++            audit_one(mu, dtype, kwargs, rows)
++            save_csv(out / 'finite_difference.csv', rows)
++            print(f'[audit] mu={mu} {dtype} done ({len(rows)} rows)', flush=True)
++    save_csv(out / 'finite_difference.csv', rows)
++
++    # ---------------------------------------------------------------- summary per state
++    summary = []
++    for dtype in ('float32', 'float64'):
++        for mu in PROBE_MUS:
++            for state in sorted({r['state'] for r in rows}):
++                sel = [r for r in rows if r['dtype'] == dtype and r['probe_mu'] == mu
++                       and r['state'] == state]
++                if not sel:
++                    continue
++                best = min(sel, key=lambda r: r['relative_error'])
++                summary.append(dict(
++                    dtype=dtype, probe_mu=mu, state=state, s=sel[0]['s'],
++                    best_eps=best['eps'], best_relative_error=best['relative_error'],
++                    best_cosine=best['cosine'],
++                    worst_relative_error=max(r['relative_error'] for r in sel),
++                    min_cosine=min(r['cosine'] for r in sel),
++                    sign_flips=int(sum(1 for r in sel if r['cosine'] < 0)),
++                    analytic_norm=sel[0]['analytic_norm'],
++                    fd_norm_range=f"{min(r['fd_norm'] for r in sel):.4g}..{max(r['fd_norm'] for r in sel):.4g}",
++                    kkt_stat=sel[0]['kkt_stat'], active=sel[0]['active_names'],
++                    beyond=sel[0]['beyond_names'],
++                    any_solver_failure=int(any(r['status'] or r['status_minus'] or r['status_plus']
++                                               for r in sel))))
++    save_csv(out / 'summary.csv', summary)
++    verdict = dict(
++        rows=len(rows), probe_states=sorted({r['state'] for r in rows}), epsilons=EPSILONS,
++        probe_mus=PROBE_MUS,
++        # 20, last bullet: a wrong DIRECTION cannot be fixed by clipping; only a right
++        # direction with an extreme magnitude is a clipping candidate.
++        wrong_direction_cases=[dict(dtype=r['dtype'], mu=r['probe_mu'], state=r['state'],
++                                    eps=r['eps'], cosine=r['cosine'])
++                               for r in rows if r['cosine'] < 0],
++        best_achievable_relative_error=min(s['best_relative_error'] for s in summary),
++        worst_best_relative_error=max(s['best_relative_error'] for s in summary),
++        states_with_any_negative_cosine=sorted({s['state'] for s in summary if s['sign_flips']}),
++        float64_improves=[dict(state=s['state'], mu=s['probe_mu'],
++                               f32=next(t['best_relative_error'] for t in summary
++                                        if t['dtype'] == 'float32' and t['state'] == s['state']
++                                        and t['probe_mu'] == s['probe_mu']),
++                               f64=s['best_relative_error'])
++                          for s in summary if s['dtype'] == 'float64'])
++    save_json(out / 'verdict.json', verdict)
++    print('[verdict]', json.dumps({k: v for k, v in verdict.items()
++                                   if k != 'float64_improves'}, indent=2)[:2000], flush=True)
++    log('灵敏度审计重做（清单二十）',
++        f'无训练。dt={DT}、N={N_HORIZON}、substeps={PLANT_SUBSTEPS}、box={MU_BOX_TRAIN}、'
++        f'warm-start 已修、terminal/replay 已修。探测 μ={PROBE_MUS}，'
++        f'状态类别 {sorted({r["state"] for r in rows})}，ε={EPSILONS}，float32 与 float64 对照。'
++        f'\n\n结果：`{args.name}/finite_difference.csv`、`{args.name}/summary.csv`、`{args.name}/verdict.json`')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/baseline.py b/scripts/race_car/exp10_mpcc_mu_p0/baseline.py
+new file mode 100644
+index 0000000..9da85d5
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/baseline.py
+@@ -0,0 +1,197 @@
++"""Pure-MPCC mu scan for the P0-fixed configuration (checklist 16, 17, 21). No training.
++
++A fresh controller/solver per mu, ctx starting from None, the layered fallback armed, and the
++full mu -> predicted-progress diagnostic recorded at every step.
++
++Stages
++    coarse  0.01 ... 0.20 step 0.01                              (16, first bullet)
++    fine    step 0.005 across the acceptable region and one      (16, second bullet)
++            coarse step beyond each of its edges
++Both stages write into one directory so the summary sees every point.
++"""
++from common import *
++import argparse
++
++FINE_STEP = 0.005
++# Declared before looking at the data: adjacent-mu trajectories are called discontinuous when
++# their state distance exceeds this multiple of the median adjacent distance of the scan.
++CONTINUITY_OUTLIER_FACTOR = 5.0
++
++
++def scan_point(kwargs, mu, out, substeps, saturation, seed):
++    controller = make_controller(**kwargs)
++    fallback = Fallback(kwargs, make_env(substeps, saturation).unwrapped.cfg)
++    result, rows = rollout(controller, mu=mu, substeps=substeps, saturation=saturation,
++                           seed=seed, fallback=fallback)
++    result['acceptable'] = is_acceptable(result)
++    result['acceptable_hard_only'] = is_acceptable(result, nominal_boundary=False)
++    save_csv(out / f'trajectory_mu{mu:.4f}.csv', rows)
++    del controller, fallback
++    return result, rows
++
++
++def trajectory_distance(rows_a, rows_b):
++    n = min(len(rows_a), len(rows_b))
++    if n == 0:
++        return float('inf')
++    keys = [f'x{i}' for i in range(6)]
++    a = np.array([[r[k] for k in keys] for r in rows_a[:n]])
++    b = np.array([[r[k] for k in keys] for r in rows_b[:n]])
++    return float(np.linalg.norm(a - b, axis=1).max())
++
++
++def connected_component(values, acceptable, anchor):
++    """Longest run of acceptable, adjacent scan points that contains `anchor`."""
++    order = sorted(range(len(values)), key=lambda i: values[i])
++    ok = {i: acceptable[i] for i in order}
++    anchor_idx = min(order, key=lambda i: abs(values[i] - anchor))
++    if not ok[anchor_idx]:
++        return []
++    pos = order.index(anchor_idx)
++    lo = hi = pos
++    while lo > 0 and ok[order[lo - 1]]:
++        lo -= 1
++    while hi < len(order) - 1 and ok[order[hi + 1]]:
++        hi += 1
++    return [values[i] for i in order[lo:hi + 1]]
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--solver', default='SQP', choices=['SQP', 'SQP_RTI'])
++    p.add_argument('--n', type=int, default=None)                   # 4.3
++    p.add_argument('--horizon', type=float, default=T_HORIZON)
++    p.add_argument('--tol', type=float, default=.0001)
++    p.add_argument('--rate-scale', type=float, default=10000.)
++    p.add_argument('--exact', action=argparse.BooleanOptionalAction, default=True)
++    p.add_argument('--substeps', type=int, default=None)
++    p.add_argument('--saturation', default=None, choices=['per_substep', 'per_step'])
++    # dt/N ablation (checklist has no such item; added to answer "why was exp09 safe up to
++    # mu=0.20?"). --dt changes the ENVIRONMENT control period; --n/--horizon the OCP grid.
++    # They are normally locked together (shooting interval == control period); --allow-mismatch
++    # deliberately unlocks them so the two effects can be separated.
++    p.add_argument('--dt', type=float, default=None)
++    p.add_argument('--max-steps', type=int, default=None)
++    p.add_argument('--allow-mismatch', action='store_true')
++    p.add_argument('--seed', type=int, default=0)
++    p.add_argument('--stage', default='coarse', choices=['probe', 'coarse', 'fine', 'summary'])
++    # 16: the fine grid defaults to the acceptable region +/- one coarse step, but can be
++    # restricted so a known-bad interval inside that span is not re-scanned point by point.
++    p.add_argument('--fine-lo', type=float, default=None)
++    p.add_argument('--fine-hi', type=float, default=None)
++    p.add_argument('--fine-step', type=float, default=FINE_STEP)
++    p.add_argument('--name', default='baseline_dt010_n20_reward600')   # 21
++    args = p.parse_args()
++
++    # Keep 20 s of physical time per episode whatever the control period is.
++    if args.dt is not None and args.max_steps is None:
++        args.max_steps = int(round(20.0 / args.dt))
++    resolved = configure(dt=args.dt, max_steps=args.max_steps,
++                         substeps=args.substeps, saturation=args.saturation)
++    if args.n is None:
++        args.n = int(round(args.horizon / resolved['dt']))
++
++    out = OUTPUT / args.name
++    out.mkdir(exist_ok=True)   # resumable: already-scanned mu are skipped below
++    kwargs = dict(solver=args.solver, n=args.n, horizon=args.horizon, tol=args.tol,
++                  rate_scale=args.rate_scale, exact=args.exact, mu_bounds=MU_BOX_SCAN)
++    shooting = args.horizon / args.n
++    if abs(shooting - resolved['dt']) > 1e-12 and not args.allow_mismatch:
++        raise SystemExit(f'shooting interval {shooting} != control period {resolved["dt"]}; '
++                         'pass --allow-mismatch if that decoupling is the point of the run')
++
++    cfg_path = out / 'config.json'
++    if args.stage in ('probe', 'coarse') and not cfg_path.is_file():
++        save_json(cfg_path, dict(**kwargs, **resolved, shooting_interval=shooting,
++            default_mu=MU_DEFAULT, seed=args.seed,
++            nominal_n_max=NOMINAL_N_MAX, hard_n_max=HARD_N_MAX,
++            reward=dict(w_progress=REWARD.w_progress, w_time=REWARD.w_time, w_bonus=REWARD.w_bonus,
++                        w_violation=REWARD.w_violation), timeout_penalty=TIMEOUT_PENALTY,
++            fine_step=FINE_STEP, continuity_outlier_factor=CONTINUITY_OUTLIER_FACTOR,
++            acceptance_order=ACCEPT_ORDER))
++
++    results_path, rows_cache = out / 'results.json', {}
++    results = json.loads(results_path.read_text()) if results_path.is_file() else []
++    for mu_file in out.glob('trajectory_mu*.csv'):
++        import csv as _csv
++        with mu_file.open() as f:
++            rows_cache[round(float(mu_file.stem[len('trajectory_mu'):]), 4)] = [
++                {k: float(v) if k not in ('fallback_type',) else v for k, v in r.items()}
++                for r in _csv.DictReader(f)]
++
++    if args.stage == 'probe':
++        todo = [MU_DEFAULT]
++    elif args.stage == 'coarse':
++        done = [r['mu'] for r in results]
++        todo = [m for m in MU_COARSE if not any(abs(m - d) < 1e-9 for d in done)]
++    elif args.stage == 'fine':
++        done = [r['mu'] for r in results]
++        ok = [r['mu'] for r in results if r['acceptable']]
++        if not ok:
++            raise SystemExit('No acceptable coarse point: refine nothing, inspect the coarse scan.')
++        lo = min(ok) - 0.01 if args.fine_lo is None else args.fine_lo
++        hi = max(ok) + 0.01 if args.fine_hi is None else args.fine_hi
++        grid = np.arange(round(lo, 4), round(hi + args.fine_step / 2, 4), args.fine_step)
++        todo = [round(float(m), 4) for m in grid if m > 0
++                and not any(abs(m - d) < 1e-9 for d in done)]
++    else:
++        todo = []
++
++    for mu in todo:
++        result, rows = scan_point(kwargs, mu, out, args.substeps, args.saturation, args.seed)
++        results = [r for r in results if abs(r['mu'] - mu) > 1e-9] + [result]
++        results.sort(key=lambda r: r['mu'])
++        rows_cache[round(mu, 4)] = rows
++        save_json(results_path, results)
++        save_csv(out / 'results.csv', [{k: v for k, v in r.items() if not isinstance(v, dict)}
++                                       for r in results])
++        print('[mu]', {k: result[k] for k in ['mu', 'steps', 'completion', 'violation', 'timeout',
++              'lap_time_interp_s', 'score', 'solver_failures', 'fallback_count', 'max_abs_n',
++              'nominal_boundary_violations', 'stalled', 'acceptable', 'max_kkt_stat']}, flush=True)
++
++    # ------------------------------------------------------------------- summary (16)
++    values = [r['mu'] for r in results]
++    acceptable = [bool(r['acceptable']) for r in results]
++    distances = []
++    for a, b in zip(sorted(values), sorted(values)[1:]):
++        if round(a, 4) in rows_cache and round(b, 4) in rows_cache:
++            distances.append(dict(mu_low=a, mu_high=b,
++                distance=trajectory_distance(rows_cache[round(a, 4)], rows_cache[round(b, 4)])))
++    finite = [d['distance'] for d in distances if np.isfinite(d['distance'])]
++    median = float(np.median(finite)) if finite else float('nan')
++    for d in distances:
++        d['discontinuous'] = bool(np.isfinite(median) and
++                                  d['distance'] > CONTINUITY_OUTLIER_FACTOR * median)
++    component = connected_component(values, acceptable, MU_DEFAULT)
++    # A discontinuity inside the component truncates it on the side away from the default.
++    for d in distances:
++        if d['discontinuous'] and component and d['mu_low'] in component and d['mu_high'] in component:
++            if d['mu_high'] <= MU_DEFAULT:
++                component = [m for m in component if m > d['mu_low']]
++            elif d['mu_low'] >= MU_DEFAULT:
++                component = [m for m in component if m < d['mu_high']]
++    ranked = sorted([r for r in results if r['acceptable']], key=acceptance_key)
++    summary = dict(
++        scanned=len(results), acceptable=[r['mu'] for r in results if r['acceptable']],
++        acceptable_hard_only=[r['mu'] for r in results if r['acceptable_hard_only']],
++        default_mu_result=next((r for r in results if abs(r['mu'] - MU_DEFAULT) < 1e-9), None),
++        connected_component_with_default=component,
++        proposed_actor_box=[min(component), max(component)] if component else None,
++        best_safe_fixed_mu=ranked[0]['mu'] if ranked else None,
++        best_safe_lap_time_s=ranked[0]['lap_time_interp_s'] if ranked else None,
++        adjacent_trajectory_distances=distances, median_adjacent_distance=median,
++        ready_to_train=bool(component and
++                            next((r['acceptable'] for r in results
++                                  if abs(r['mu'] - MU_DEFAULT) < 1e-9), False)))
++    save_json(out / 'summary.json', summary)
++    print('[summary]', json.dumps({k: v for k, v in summary.items()
++          if k not in ('adjacent_trajectory_distances', 'default_mu_result')}, indent=2), flush=True)
++    log(f'{args.name} / {args.stage}',
++        f'纯 MPCC 扫描，无训练。dt={DT}，N={args.n}，substeps={args.substeps}，'
++        f'saturation={args.saturation}，reward w_violation={REWARD.w_violation}，'
++        f'timeout_penalty={TIMEOUT_PENALTY}，fallback 已启用。\n\n'
++        f'本次新扫 {len(todo)} 个 μ。结果：`{args.name}/results.csv`、`{args.name}/summary.json`')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/check_outputs.py b/scripts/race_car/exp10_mpcc_mu_p0/check_outputs.py
+new file mode 100644
+index 0000000..ff49dbd
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/check_outputs.py
+@@ -0,0 +1,141 @@
++"""Validate the recorded artifacts without creating an environment, controller or solver.
++
++Checks, read-only, over output/exp10_mpcc_mu_p0:
++    every checkpoint file opens, its ZIP CRC is intact and every tensor/float is finite
++    every CSV has a complete header and no unexpected non-finite numeric cell
++    every console log is free of Python tracebacks
++    the replay buffer checkpoint's tuple schema matches what instrumented_trainer.py writes
++"""
++import csv
++import json
++import math
++import sys
++import zipfile
++from collections import Counter, defaultdict
++from pathlib import Path
++
++import torch
++
++torch.set_num_threads(1)
++OUT = Path(__file__).resolve().parents[3] / 'output/exp10_mpcc_mu_p0'
++REPLAY_FIELDS = ['obs', 'executed_action', 'reward', 'obs_prime', 'done_for_value', 'kind', 'ctx']
++# A NaN in these columns is intentional, not a numerical fault.
++EXPECTED_NAN = {'lap_time_interp_s', 'pi_loss', 'alpha_loss', 'actor_q_grad_norm',
++                'actor_entropy_grad_norm', 'actor_gradient_cosine', 'entropy_gap_z',
++                'target_entropy', 'critic_loss_success', 'critic_loss_violation',
++                'critic_loss_timeout', 'critic_loss_nonterminal', 'Q_success', 'Q_violation',
++                'Q_timeout', 'Q_nonterminal', 'target_success', 'target_violation',
++                'target_timeout', 'target_nonterminal', 'max_v_theta_saturation'}
++
++
++def finite_tensors(obj):
++    if isinstance(obj, torch.Tensor):
++        assert torch.isfinite(obj).all(), 'Non-finite checkpoint tensor'
++        return obj.numel()
++    if isinstance(obj, dict):
++        return sum(finite_tensors(v) for v in obj.values())
++    if isinstance(obj, (tuple, list)):
++        return sum(finite_tensors(v) for v in obj)
++    if isinstance(obj, float):
++        assert math.isfinite(obj)
++    return 0
++
++
++def main():
++    problems = []
++    inventory = defaultdict(lambda: dict(files=0, bytes=0))
++    for p in OUT.rglob('*'):
++        if p.is_file():
++            group = p.relative_to(OUT).parts[0]
++            inventory[group]['files'] += 1
++            inventory[group]['bytes'] += p.stat().st_size
++
++    checkpoints = []
++    for p in sorted(OUT.rglob('ckpts/*.ckpt')):
++        entry = dict(file=str(p.relative_to(OUT)), zip_crc_ok=None, finite_tensor_elements=None)
++        try:
++            with zipfile.ZipFile(p) as z:
++                entry['zip_crc_ok'] = z.testzip() is None
++        except Exception as exc:
++            entry['zip_crc_ok'] = False
++            problems.append(f'{p}: {exc}')
++        # trainer_state and the replay buffer hold custom classes; container integrity only.
++        if not any(k in p.name for k in ('trainer_state', 'buffer')):
++            try:
++                entry['finite_tensor_elements'] = finite_tensors(
++                    torch.load(p, weights_only=True, map_location='cpu'))
++            except Exception as exc:
++                problems.append(f'{p}: {exc}')
++        checkpoints.append(entry)
++
++    replay = []
++    for p in sorted(OUT.rglob('ckpts/*buffer.ckpt')):
++        try:
++            d = torch.load(p, weights_only=False, map_location='cpu')
++            buf = d['_extra_state']['buffer'] if '_extra_state' in d else d['buffer']
++            kinds = Counter(float(t[5]) for t in buf)
++            dfv_matches = all((float(t[4]) > 0.5) == (float(t[5]) > 0.5) for t in buf)
++            replay.append(dict(file=str(p.relative_to(OUT)), transitions=len(buf),
++                               arity=len(buf[0]), fields=REPLAY_FIELDS,
++                               kind_histogram={int(k): v for k, v in sorted(kinds.items())},
++                               done_for_value_consistent_with_kind=dfv_matches))
++            if len(buf[0]) != len(REPLAY_FIELDS):
++                problems.append(f'{p}: replay arity {len(buf[0])} != {len(REPLAY_FIELDS)}')
++            if not dfv_matches:
++                problems.append(f'{p}: done_for_value disagrees with kind')
++        except Exception as exc:
++            problems.append(f'{p}: {exc}')
++
++    csvs = []
++    for p in sorted(OUT.rglob('*.csv')):
++        with p.open() as f:
++            data = list(csv.DictReader(f))
++        if not data:
++            problems.append(f'{p}: empty CSV')
++            continue
++        if any(None in r or None in r.values() for r in data):
++            problems.append(f'{p}: ragged row (header/row length mismatch)')
++        nonfinite = Counter()
++        for row in data:
++            for key, value in row.items():
++                try:
++                    if not math.isfinite(float(value)):
++                        nonfinite[key] += 1
++                except (TypeError, ValueError):
++                    pass
++        unexpected = {k: v for k, v in nonfinite.items() if k not in EXPECTED_NAN}
++        if unexpected:
++            problems.append(f'{p}: unexpected non-finite cells {unexpected}')
++        csvs.append(dict(path=str(p.relative_to(OUT)), rows=len(data),
++                         nonfinite_expected={k: v for k, v in nonfinite.items() if k in EXPECTED_NAN},
++                         nonfinite_unexpected=unexpected))
++
++    consoles = []
++    for p in sorted(OUT.glob('*.log')):
++        content = p.read_text(errors='replace')
++        n = content.count('Traceback (most recent call last)')
++        consoles.append(dict(path=p.name, bytes=p.stat().st_size, traceback_count=n))
++        if n:
++            problems.append(f'{p}: {n} Python traceback(s)')
++
++    result = dict(checkpoint_files=len(checkpoints), checkpoints=checkpoints,
++                  replay_buffers=replay, csv_files=csvs, console_logs=consoles,
++                  output_inventory=dict(inventory), problems=problems,
++                  notes=['All checks are read-only on raw artifacts.',
++                         'A NaN lap time for a non-completing rollout is intentional.',
++                         'NaN in a per-transition-kind or actor-gradient column means that '
++                         'kind was absent from the minibatch, or the actor was still frozen; '
++                         'those keys are emitted on every update so the CSV header stays stable.',
++                         'Generated solver binaries are inventoried, not executed.'])
++    (OUT / 'checks').mkdir(exist_ok=True)
++    (OUT / 'checks' / 'artifact_checks.json').write_text(json.dumps(result, indent=2))
++    print(json.dumps(dict(checkpoints=len(checkpoints), replay_buffers=len(replay),
++                          csvs=len(csvs), console_tracebacks=sum(c['traceback_count'] for c in consoles),
++                          problems=len(problems)), indent=2))
++    for prob in problems:
++        print('  PROBLEM:', prob)
++    sys.exit(1 if problems else 0)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/checks.py b/scripts/race_car/exp10_mpcc_mu_p0/checks.py
+new file mode 100644
+index 0000000..b492eb0
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/checks.py
+@@ -0,0 +1,273 @@
++"""Pre-training checks (checklist 6.3, 7.3, 9, 15, 21, 22A). No parameter is ever updated.
++
++Each check prints PASS/FAIL and the numbers it judged on; the script exits non-zero if any
++check fails, so it can gate the training stages.
++"""
++from common import *
++from instrumented_trainer import P0Trainer, KIND_NONTERMINAL, KIND_COMPLETION, KIND_VIOLATION, KIND_TIMEOUT
++from mu_params import create_exp10_mu_only_params
++from run_sac_fop import create_cfg
++import csv
++import math
++
++RESULTS = []
++
++
++def record(name, ok, detail, blocking=True):
++    """``blocking=False`` marks a check that is reported but must not gate training.
++
++    Exactly one check is non-blocking: the literal form of 6.3. Its failure is caused by the
++    prescribed reward's time cost, which this round is not allowed to change, and 3.2's
++    lexicographic checkpoint selection is the mitigation the checklist itself provides.
++    """
++    RESULTS.append(dict(check=name, passed=bool(ok), blocking=bool(blocking), detail=detail))
++    tag = 'PASS' if ok else ('FAIL' if blocking else 'FAIL(reported, non-blocking)')
++    print(f'[{tag}] {name}\n       {detail}', flush=True)
++
++
++# ---------------------------------------------------------------- 21 / box invariance
++
++def check_box_invariance():
++    """The mu box is an actor-side reparameterisation; mu itself is an acados p_global.
++
++    So switching from the scan box (0.01, 0.20) to the training box (0.03, 0.09) -- and
++    moving the parameter default from 0.1 to MU_START -- must leave the closed loop at a
++    GIVEN mu bit-identical. If it did not, the baseline scan could not be used as the
++    reference for the trained policy.
++    """
++    base = OUTPUT / 'baseline_dt010_n20_reward600'
++    worst = 0.0
++    detail = []
++    for mu in (MU_START, ORACLE_MU_A_LAT_COMPLIANT):
++        with (base / f'trajectory_mu{mu:.4f}.csv').open() as f:
++            ref = list(csv.DictReader(f))
++        controller = make_controller(solver='SQP', n=N_HORIZON, horizon=T_HORIZON, tol=1e-4,
++                                     rate_scale=1e4, exact=True, mu_bounds=MU_BOX_TRAIN,
++                                     mu_default=MU_START, threads=1)
++        result, rows = rollout(controller, mu=mu,
++                               fallback=Fallback(dict(mu_bounds=MU_BOX_TRAIN, mu_default=MU_START),
++                                                 make_env().unwrapped.cfg))
++        if len(rows) != len(ref):
++            record('21 box invariance', False,
++                   f'mu={mu}: step count {len(rows)} != baseline {len(ref)}')
++            return
++        d = max(abs(float(a[k]) - float(b[k]))
++                for a, b in zip(rows, ref) for k in ('x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'u0', 'u1'))
++        worst = max(worst, d)
++        detail.append(f'mu={mu}: {len(rows)} steps, max|state/action diff|={d:.3e}, '
++                      f'lap {result["lap_time_interp_s"]}')
++        del controller
++    record('21 box invariance (training box reproduces the baseline scan)', worst == 0.0,
++           '; '.join(detail))
++
++
++# ------------------------------------------------------------------------- 9 entropy
++
++def check_entropy_coordinate():
++    """9.1/9.3: log p_z = log p_mu + log|d mu/d z|, and target_entropy = -2 must be reachable."""
++    space = create_exp10_mu_only_params(MU_BOX_TRAIN, MU_START)
++    from leap_c.torch.nn.bounded_distributions import SquashedGaussian
++    box = [p for p in space if p.name == 'mu'][0].space
++    dist = SquashedGaussian(space=box)
++    scale = float(dist.scale[0])
++    log_scale = math.log(scale)
++    torch.manual_seed(0)
++    mean = torch.zeros(4096, 1)
++    log_std = torch.zeros(4096, 1)
++    mu, log_p_mu, _ = dist(mean, log_std)
++    log_p_z = log_p_mu + torch.log(dist.scale).sum()
++    entropy_norm = 0.5                      # param_dim / action_dim = 1 / 2
++    h_z = float(-log_p_z.mean())
++    h_mu = float(-log_p_mu.mean())
++    h_norm = float(-(log_p_z / entropy_norm).mean())
++    # H(z) <= ln(2) for any density on [-1, 1]; normalised target uses H/entropy_norm.
++    bound_z = math.log(2.0)
++    bound_norm = bound_z / entropy_norm
++    target = -2.0
++    ok = (abs((h_mu - log_scale) - h_z) < 1e-4) and (target < bound_norm) and (h_norm < bound_norm + 1e-6)
++    # exp09's arrangement, for contrast: physical density with the same target.
++    exp09_box_width = 0.12
++    exp09_bound = math.log(exp09_box_width) / entropy_norm
++    record('9 entropy coordinate and target reachability', ok,
++           f'scale={scale:.4f} log_scale={log_scale:.4f}; H_mu={h_mu:.4f} H_z={h_z:.4f} '
++           f'(H_mu-log_scale={h_mu - log_scale:.4f}); normalised H_z={h_norm:.4f}; '
++           f'upper bound={bound_norm:.4f}; target={target} -> reachable={target < bound_norm}. '
++           f'exp09 used the physical density: its upper bound was {exp09_bound:.4f} < -2, unreachable.')
++
++
++# ----------------------------------------------------------------- 7.3 Bellman target
++
++def check_bellman_target():
++    """7.3: y = r + gamma*(Q' - alpha H') normally; y = r exactly for every value terminal."""
++    cfg = create_cfg('race_car_mpcc_v2_mu', 0, variant='fop', ckpt_modus='none').trainer
++    cfg.gamma = GAMMA
++    cfg.entropy_reward_bonus = True
++    trainer = P0Trainer.__new__(P0Trainer)      # no env / solver needed for this method
++    trainer.cfg = cfg
++    trainer.entropy_norm = 0.5
++    r = torch.tensor([1.0, -600.0, -600.0, 30.0])
++    dfv = torch.tensor([0.0, 1.0, 1.0, 1.0])    # nonterminal, violation, timeout, completion
++    q_next = torch.tensor([[7.0], [11.0], [13.0], [17.0]])
++    log_p_z_next = torch.tensor([[0.5], [0.7], [0.9], [1.1]])
++    alpha = 0.05
++    y = trainer.bellman_target(r, dfv, q_next, log_p_z_next, alpha)
++    factor = 1.0 / trainer.entropy_norm
++    expected0 = 1.0 + GAMMA * (7.0 - alpha * 0.5 * factor)
++    terminals_equal_r = torch.allclose(y[1:, 0], r[1:], atol=0, rtol=0)
++    nonterminal_ok = abs(float(y[0, 0]) - expected0) < 1e-6
++    # A terminal target must not move when Q' or H' is changed arbitrarily.
++    y2 = trainer.bellman_target(r, dfv, q_next * 1e6, log_p_z_next * 1e6, alpha)
++    insensitive = torch.equal(y[1:], y2[1:])
++    record('7.3 Bellman target semantics', terminals_equal_r and nonterminal_ok and insensitive,
++           f'nonterminal y={float(y[0,0]):.6f} (expected {expected0:.6f}); '
++           f'violation/timeout/completion y={[round(float(v),4) for v in y[1:,0]]} '
++           f'== r={[round(float(v),4) for v in r[1:]]}; '
++           f'terminal targets unchanged when Q\' and H\' are scaled by 1e6: {insensitive}')
++
++
++# ------------------------------------------------------------- 6.3 reward ranking check
++
++def check_reward_ranking():
++    """6.3: rank the recorded trajectories under the prescribed reward.
++
++    Two tests, because the literal one and the operational one give different answers:
++
++    literal      every failure below every acceptable completion  (what 6.3 asks for)
++    operational  no failure beats the TRAINING START or the ORACLE (what actually bounds
++                 this round's conclusions, given that 3.2 selects checkpoints
++                 lexicographically and treats return as a training diagnostic only)
++
++    Uses only trajectories that already exist (the mu scan). It cannot rule out a NEW reward
++    exploit found by a new policy; it only falsifies the ranking on observed data.
++    """
++    base = OUTPUT / 'baseline_dt010_n20_reward600'
++    results = {round(r['mu'], 4): r for r in json.loads((base / 'results.json').read_text())}
++    rows = []
++    for path in sorted(base.glob('trajectory_mu*.csv')):
++        mu = round(float(path.stem[len('trajectory_mu'):]), 4)
++        with path.open() as f:
++            traj = list(csv.DictReader(f))
++        rewards = np.array([float(t['reward']) for t in traj])
++        disc = float((rewards * GAMMA ** np.arange(len(rewards))).sum())
++        r = results[mu]
++        kind = ('completion' if r['completion'] else 'violation' if r['violation']
++                else 'timeout' if r['timeout'] else 'other')
++        rows.append(dict(mu=mu, kind=kind, acceptable=bool(r['acceptable']),
++                         in_box=bool(MU_BOX_TRAIN[0] - 1e-9 <= mu <= MU_BOX_TRAIN[1] + 1e-9),
++                         undiscounted=float(rewards.sum()), discounted=disc,
++                         steps=len(traj), lap_time_interp_s=r['lap_time_interp_s']))
++    save_csv(OUTPUT / 'checks' / 'reward_ranking.csv', rows)
++
++    good = [x for x in rows if x['acceptable']]
++    bad = [x for x in rows if x['kind'] in ('violation', 'timeout')]
++    worst_good = min(good, key=lambda g: g['undiscounted'])
++    best_bad = max(bad, key=lambda b: b['undiscounted'])
++    worst_good_d = min(g['discounted'] for g in good)
++    best_bad_d = max(b['discounted'] for b in bad)
++    literal_ok = best_bad['undiscounted'] < worst_good['undiscounted'] and best_bad_d < worst_good_d
++    # What it would take to repair the literal ranking. Note it is NOT a violation-penalty
++    # problem: the inversion is driven by the TIME cost of a slow completion, so only the
++    # completion bonus can fix it. Changing the reward is out of scope this round.
++    needed_bonus = best_bad['undiscounted'] - worst_good['undiscounted']
++    record('6.3 reward ranking, literal (every failure below every acceptable completion)',
++           literal_ok,
++           f"undiscounted: worst acceptable {worst_good['undiscounted']:.2f} (mu={worst_good['mu']}, "
++           f"lap {worst_good['lap_time_interp_s']:.2f} s) vs best failure {best_bad['undiscounted']:.2f} "
++           f"(mu={best_bad['mu']}, {best_bad['kind']}) -> INVERTED by {needed_bonus:.2f}; "
++           f"discounted(gamma={GAMMA}): {worst_good_d:.2f} vs {best_bad_d:.2f}. "
++           f"Cause: -186*dt over {worst_good['steps']} steps = {-186*DT*worst_good['steps']:.0f}, so no "
++           f"violation penalty can fix it; w_bonus would have to rise from {REWARD.w_bonus:g} to "
++           f"~{REWARD.w_bonus + needed_bonus:.0f}. Reward is NOT changed this round.",
++           blocking=False)
++
++    in_box_bad = [x for x in bad if x['in_box']]
++    start = next(x for x in rows if abs(x['mu'] - MU_START) < 1e-9)
++    oracle = next(x for x in rows if abs(x['mu'] - ORACLE_MU_A_LAT_COMPLIANT) < 1e-9)
++    best_in_box_bad = max(in_box_bad, key=lambda b: b['undiscounted'])
++    dominated = [x['mu'] for x in good if x['in_box']
++                 and x['undiscounted'] < best_in_box_bad['undiscounted']]
++    op_ok = (best_in_box_bad['undiscounted'] < start['undiscounted']
++             and best_in_box_bad['undiscounted'] < oracle['undiscounted'])
++    record('6.3 reward ranking, operational (no failure beats the start or the oracle)', op_ok,
++           f"best in-box failure mu={best_in_box_bad['mu']} ({best_in_box_bad['kind']}) "
++           f"return {best_in_box_bad['undiscounted']:.2f}; training start mu={MU_START} "
++           f"return {start['undiscounted']:.2f}; oracle mu={ORACLE_MU_A_LAT_COMPLIANT} "
++           f"return {oracle['undiscounted']:.2f}. In-box acceptable mu whose return is still "
++           f"BELOW that failure: {dominated} (all strictly below the start, so gradient ascent "
++           f"from mu={MU_START} has no reason to enter them).")
++
++
++# ------------------------------------------------- 15 warm-start semantics + immutability
++
++def check_warm_start():
++    """15: the replay current-state solve must reproduce the deployed action.
++
++    Also shows what the unfixed version does: solving the SAME state WITH a horizon shift.
++    And checks that the stored iterate is not modified in place by a later solve.
++    """
++    kwargs = dict(solver='SQP', n=N_HORIZON, horizon=T_HORIZON, tol=1e-4, rate_scale=1e4,
++                  exact=True, mu_bounds=MU_BOX_TRAIN, mu_default=MU_START, threads=1)
++    controller = make_controller(**kwargs)
++    env = make_env()
++    obs, _ = env.reset(seed=0)
++    ctx = None
++    saved = []
++    for step in range(30):
++        obs_before = obs.copy()
++        with torch.no_grad():
++            ctx, u = controller(torch.tensor(obs, dtype=torch.float32)[None],
++                                torch.tensor([[MU_START]]), ctx=ctx)
++        u_np = u.numpy()[0].copy()
++        if step >= 5:
++            saved.append((obs_before, u_np, ctx))
++        obs, _, te, tr, _ = env.step(u_np)
++        if te or tr:
++            break
++    env.close()
++
++    # iterate immutability: hash the stored iterate of the earliest saved ctx, then keep solving.
++    x_hash_before = np.asarray(saved[0][2].iterate.x).copy()
++    replay_no_shift, replay_shift = [], []
++    for obs_t, u_t, ctx_t in saved:
++        ob = torch.tensor(obs_t, dtype=torch.float32)[None]
++        with torch.no_grad(), no_shift(controller):
++            _, u_fixed = controller(ob, torch.tensor([[MU_START]]), ctx=ctx_t)
++        with torch.no_grad():
++            _, u_unfixed = controller(ob, torch.tensor([[MU_START]]), ctx=ctx_t)
++        replay_no_shift.append(float(np.abs(u_fixed.numpy()[0] - u_t).max()))
++        replay_shift.append(float(np.abs(u_unfixed.numpy()[0] - u_t).max()))
++    x_hash_after = np.asarray(saved[0][2].iterate.x)
++    immutable = bool(np.array_equal(x_hash_before, x_hash_after))
++    fixed_max = max(replay_no_shift)
++    unfixed_max = max(replay_shift)
++    ok = fixed_max < 1e-5 and immutable
++    record('15 replay warm start (no shift on the current state)', ok,
++           f'{len(saved)} saved steps: max|action difference| with the fix (no shift) = {fixed_max:.3e}; '
++           f'without the fix (shift, exp09 behaviour) = {unfixed_max:.3e} '
++           f'-> the fix is {unfixed_max / max(fixed_max, 1e-12):.3g}x closer to the deployed action. '
++           f'stored iterate unchanged by later solves: {immutable}')
++    del controller
++
++
++def main():
++    (OUTPUT / 'checks').mkdir(exist_ok=True)
++    check_entropy_coordinate()
++    check_bellman_target()
++    check_reward_ranking()
++    check_warm_start()
++    check_box_invariance()
++    save_json(OUTPUT / 'checks' / 'results.json', RESULTS)
++    failed = [r['check'] for r in RESULTS if not r['passed'] and r['blocking']]
++    reported = [r['check'] for r in RESULTS if not r['passed'] and not r['blocking']]
++    log('开训前检查（清单 6.3 / 7.3 / 9 / 15 / 21）',
++        f'{len(RESULTS)} 项，阻塞性失败 {len(failed)} 项，非阻塞性失败 {len(reported)} 项。'
++        f'明细：`checks/results.json`。'
++        + (f'\n\n阻塞性失败：{failed}' if failed else '')
++        + (f'\n\n已记录但不阻塞：{reported}' if reported else ''))
++    print(f'\n{sum(r["passed"] for r in RESULTS)}/{len(RESULTS)} checks passed; '
++          f'{len(failed)} blocking failures, {len(reported)} reported-only', flush=True)
++    raise SystemExit(1 if failed else 0)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/common.py b/scripts/race_car/exp10_mpcc_mu_p0/common.py
+new file mode 100644
+index 0000000..6aa30d7
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/common.py
+@@ -0,0 +1,554 @@
++"""Isolated exp10 (P0-fixed MPCC-mu) configuration; all generated artifacts live in OUTPUT.
++
++Differences from exp09 are exactly the items of ``P0_OPTIMIZATION_CHECKLIST.md`` that touch
++the environment, the controller or the reward. Every one of them is annotated with the
++section it implements so the diff can be audited against the checklist.
++"""
++from __future__ import annotations
++
++import os
++import sys
++import json
++from contextlib import contextmanager
++from pathlib import Path
++from datetime import datetime
++from zoneinfo import ZoneInfo
++
++ROOT = Path(__file__).resolve().parents[3]
++OUTPUT = ROOT / 'output/exp10_mpcc_mu_p0'
++ACADOS = ROOT.parent / 'acados'
++if str(ACADOS / 'lib') not in os.environ.get('LD_LIBRARY_PATH', '').split(':'):
++    os.environ['ACADOS_SOURCE_DIR'] = str(ACADOS)
++    os.environ['LD_LIBRARY_PATH'] = str(ACADOS / 'lib') + ':' + os.environ.get('LD_LIBRARY_PATH', '')
++    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
++OUTPUT.mkdir(parents=True, exist_ok=True)
++(OUTPUT / 'mplconfig').mkdir(exist_ok=True)
++os.environ.setdefault('MPLCONFIGDIR', str(OUTPUT / 'mplconfig'))
++sys.path.insert(0, str(ROOT / 'scripts/race_car'))
++
++import gymnasium as gym
++import numpy as np
++import torch
++from leap_c.examples.race_car.env import RaceCarEnv, RaceCarEnvConfig, RaceCarRewardConfig
++from sac_race_car_mixin import make_mismatched_dynamics_params
++from leap_c.examples.race_car.mpcc_learnable_planner_v2 import LearnableFrenetMpccPlannerV2, LearnableFrenetMpccPlannerV2Config
++from leap_c.examples.race_car.mpcc_learnable_acados_ocp_v2 import export_learnable_mpcc_v2_frenet_ocp
++from leap_c.examples.race_car.mpcc_model_v2 import NX_MPCC_V2, NU_MPCC_V2, V_THETA_MAX_DEFAULT
++from mu_params import create_exp10_mu_only_params, UPSTREAM_MU_DEFAULT
++from leap_c.examples.race_car.mpcc_initializer_v2 import FrenetMpccV2FeasibleInitializer
++from leap_c.examples.race_car.mpcc_warmstart_v2 import FrenetMpccV2HorizonShifter
++from leap_c.ocp.acados.parameters import AcadosParameterManager
++from leap_c.ocp.acados.torch import AcadosDiffMpcTorch
++from leap_c.planner import ControllerFromPlanner
++
++# ---------------------------------------------------------------- experiment constants
++
++DT = 0.1                    # 4.1 environment control period (exp09: 0.2)
++MAX_STEPS = 200             # 4.2 same 20 s of physical time per episode (exp09: 100)
++N_HORIZON = 20              # 4.3 same 2 s prediction horizon (exp09: 10)
++T_HORIZON = 2.0             # 4.3 unchanged
++MU_DEFAULT = 0.10           # == mpcc_acados_ocp_v2.MU; mu_bounds must contain it
++
++# 3.1 two separately reported boundaries. The ENVIRONMENT keeps exp09's tolerance band
++# (violation/truncation at |n| > n_max + margin = 0.17); 0.12 is the nominal track
++# half-width and is only *reported*, plus it is the checkpoint-acceptance criterion.
++NOMINAL_N_MAX = 0.12
++HARD_N_MAX = 0.17
++
++# 6.1 the environment executes `reward -= w_violation`, so the sign is NOT written here.
++REWARD = RaceCarRewardConfig(w_progress=120., w_time=186., w_bonus=30., w_violation=600.)
++# 6.2 timeout is not an environment concept; it is added by ExpTaskWrapper so that the
++# baseline sweep and the training loop see exactly the same return definition.
++TIMEOUT_PENALTY = 600.
++
++# 5.3 pinned by integration_sweep.py; PROVISIONAL until that sweep has run.
++PLANT_SUBSTEPS = 5
++# 5.4 'per_substep' = hard actuator saturation inside the integration (D/delta can never
++# leave their box); 'per_step' = exp09 behaviour (clip once, after the whole 0.1 s step).
++SATURATION = 'per_substep'
++
++# 16 coarse scan grid; the fine scan and the final actor box are decided from its results.
++MU_COARSE = [round(i / 100, 4) for i in range(1, 21)]
++# The learnable-parameter Box used when *scanning*. Wide enough to contain every scan
++# point. Note: mu is an acados p_global, so the box never enters the generated C code --
++# changing it does not force a recompile and is not part of the model name suffix.
++MU_BOX_SCAN = (0.01, 0.20)
++
++# 16 / user decision (docs/05, docs/08): the actor box and the training start.
++# Measured safe set at dt=0.1/N=20 (docs/04): [0.035, 0.080] contiguous, plus isolated
++# 0.090 and 0.130. The box deliberately overhangs BOTH failure modes so that the reward's
++# violation term and the timeout term are both reachable:
++#   0.030-0.035  too slow  -> timeout   (exercises TIMEOUT_PENALTY)
++#   0.035-0.080  all safe, lap time monotone, best a_lat-compliant point 0.080
++#   0.085        off-track (the sieve hole)
++#   0.090        completes, but exceeds a_lat at 2 steps
++MU_BOX_TRAIN = (0.03, 0.09)
++MU_START = 0.05                 # residual anchor and the initial deterministic mu
++ORACLE_MU_A_LAT_COMPLIANT = 0.080   # 7.3810 s, max|a_lat| = 3.999, 0 steps over the limit
++ORACLE_MU_ACCEPTANCE_RULE = 0.090   # 6.9668 s, strictly acceptable by 3.2, but a_lat +2 steps
++
++# 10 / docs/07 section 3: the checklist heading says "keep the discount's physical time
++# scale" but prescribes gamma=0.99, which HALVES it when dt goes 0.2 -> 0.1
++# (effective horizon dt/(1-gamma): 20 s -> 10 s). 0.995 is what the heading actually asks for.
++GAMMA = 0.995
++# docs/07 section 4: bit-identical to threads=1 (max|du| = max|dJ| = 0, identical status),
++# 2.6x faster per SAC update. Pure speed, no semantic change.
++BATCH_SOLVER_THREADS = 8
++
++V_THETA_MAX = V_THETA_MAX_DEFAULT
++
++
++def log(title, body):
++    with (OUTPUT / 'EXPERIMENT_LOG.md').open('a') as f:
++        f.write(f'\n## {title}\n\n{datetime.now(ZoneInfo("Europe/Berlin")).isoformat()}\n\n{body}\n')
++
++
++def save_json(path, data):
++    path.write_text(json.dumps(data, indent=2, default=lambda x: x.tolist() if hasattr(x, 'tolist') else str(x)))
++
++
++def save_csv(path, rows):
++    import csv
++    with path.open('w', newline='') as f:
++        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
++
++
++# ------------------------------------------------------------------------ plant / env
++
++class SubstepPlant:
++    """Replaces ``env.integrator`` with ``substeps`` RK4 sub-steps (checklist 5.1/5.4).
++
++    Also records what a step-end-only view cannot see: the largest ``|n|`` reached at any
++    sub-step, and how often the actuator box was hit inside the step.
++    """
++
++    def __init__(self, env: RaceCarEnv, substeps: int, saturation: str) -> None:
++        if saturation not in ('per_substep', 'per_step'):
++            raise ValueError(saturation)
++        self.raw = env.integrator
++        self.cfg = env.cfg
++        self.substeps = int(substeps)
++        self.saturation = saturation
++        self.max_abs_n = 0.0
++        self.substep_saturation_hits = 0
++
++    def __call__(self, x, u, dt):
++        h = dt / self.substeps
++        self.max_abs_n = abs(float(x[1]))
++        self.substep_saturation_hits = 0
++        for _ in range(self.substeps):
++            x = self.raw(x, u, h)
++            if self.saturation == 'per_substep':
++                d = min(max(float(x[4]), self.cfg.throttle_min), self.cfg.throttle_max)
++                s = min(max(float(x[5]), self.cfg.delta_min), self.cfg.delta_max)
++                if d != float(x[4]) or s != float(x[5]):
++                    self.substep_saturation_hits += 1
++                x = np.asarray(x, dtype=np.float64).copy()
++                x[4], x[5] = d, s
++            self.max_abs_n = max(self.max_abs_n, abs(float(x[1])))
++        return x
++
++
++class ExpTaskWrapper(gym.Wrapper):
++    """Failure taxonomy, timeout penalty and per-episode summary (checklist 3.1/6.2/23.2).
++
++    ``info['exp']`` gains, every step:
++        violation                   env off-track flag (|n| > HARD_N_MAX at the step end)
++        hard_environment_violation  same thing, named as in the checklist
++        nominal_boundary_violation  |n| > NOMINAL_N_MAX at ANY sub-step of this step
++        timeout                     truncated by the step budget, not off-track, not done
++        done_for_value              terminated OR violation OR timeout  (7.1)
++        max_abs_n_substep           largest |n| inside the step, not just at its end
++    """
++
++    def __init__(self, env: gym.Env, plant: SubstepPlant, timeout_penalty: float) -> None:
++        super().__init__(env)
++        self.plant = plant
++        self.timeout_penalty = float(timeout_penalty)
++        self._steps = 0
++        self._return = 0.0
++        self._max_abs_n = 0.0
++        self._nominal = 0
++        self._saturation_steps = 0
++
++    def reset(self, *, seed=None, options=None):
++        self._steps = 0
++        self._return = 0.0
++        self._max_abs_n = 0.0
++        self._nominal = 0
++        self._saturation_steps = 0
++        return self.env.reset(seed=seed, options=options)
++
++    def step(self, action):
++        obs, reward, terminated, truncated, info = self.env.step(action)
++        violation = bool(info['task']['violation'])
++        timeout = bool(truncated and not violation and not terminated)
++        if timeout:
++            reward = float(reward) - self.timeout_penalty
++        max_abs_n = float(self.plant.max_abs_n)
++        nominal = bool(max_abs_n > NOMINAL_N_MAX)
++        self._steps += 1
++        self._return += float(reward)
++        self._max_abs_n = max(self._max_abs_n, max_abs_n)
++        self._nominal += int(nominal)
++        self._saturation_steps += int(self.plant.substep_saturation_hits > 0)
++        info['exp'] = {
++            'violation': violation,
++            'hard_environment_violation': violation,
++            'nominal_boundary_violation': nominal,
++            'timeout': timeout,
++            'done_for_value': bool(terminated or violation or timeout),
++            'max_abs_n_substep': max_abs_n,
++            'substep_saturation_hits': int(self.plant.substep_saturation_hits),
++        }
++        if terminated or truncated:
++            info['train_episode'] = {
++                'elapsed_s': self._steps * float(self.plant.cfg.dt),
++                'lap_return': self._return,
++                'steps': self._steps,
++                'completion': float(bool(terminated)),
++                'violation': float(violation),
++                'timeout': float(timeout),
++                'nominal_boundary_violations': float(self._nominal),
++                'max_abs_n': self._max_abs_n,
++                'saturation_steps': float(self._saturation_steps),
++            }
++        return obs, reward, terminated, truncated, info
++
++
++def configure(dt: float | None = None, max_steps: int | None = None,
++              substeps: int | None = None, saturation: str | None = None) -> dict:
++    """Rebind the plant/episode constants (used only by the dt/N ablation).
++
++    Every factory below resolves them at call time, so this is the single switch that turns
++    the exp10 configuration into exp09's 0.2 s one without touching leap_c or duplicating code.
++    """
++    global DT, MAX_STEPS, PLANT_SUBSTEPS, SATURATION
++    if dt is not None:
++        DT = float(dt)
++    if max_steps is not None:
++        MAX_STEPS = int(max_steps)
++    if substeps is not None:
++        PLANT_SUBSTEPS = int(substeps)
++    if saturation is not None:
++        SATURATION = str(saturation)
++    return dict(dt=DT, max_steps=MAX_STEPS, plant_substeps=PLANT_SUBSTEPS, saturation=SATURATION)
++
++
++def make_env(substeps: int | None = None, saturation: str | None = None,
++             max_steps: int | None = None, timeout_penalty: float = TIMEOUT_PENALTY,
++             reward: RaceCarRewardConfig | None = None):
++    substeps = PLANT_SUBSTEPS if substeps is None else substeps
++    saturation = SATURATION if saturation is None else saturation
++    max_steps = MAX_STEPS if max_steps is None else max_steps
++    cfg = RaceCarEnvConfig(dt=DT, max_steps=max_steps,
++                           reward=REWARD if reward is None else reward,
++                           dynamics_params=make_mismatched_dynamics_params())
++    env = RaceCarEnv(cfg=cfg)
++    plant = SubstepPlant(env, substeps, saturation)
++    env.integrator = plant
++    return ExpTaskWrapper(env, plant, timeout_penalty)
++
++
++# ------------------------------------------------------------------ controller / planner
++
++class ExperimentPlanner(LearnableFrenetMpccPlannerV2):
++    """exp09's planner with an explicit warm-start mode (checklist 15).
++
++    The base class shifts the horizon whenever ``ctx`` is not None, which silently also
++    shifts when the *same* time index is re-solved from the replay buffer. ``no_shift()``
++    makes that case explicit instead of inferring "time advanced" from "ctx exists".
++    """
++
++    def __init__(self, solver='SQP', n=N_HORIZON, horizon=T_HORIZON, threads=1, tol=0.0001,
++                 rate_scale=10000., exact=True, mu_bounds=MU_BOX_SCAN, mu_default=None):
++        mu_default = MU_DEFAULT if mu_default is None else float(mu_default)
++        self.cfg = LearnableFrenetMpccPlannerV2Config(N_horizon=n, T_horizon=horizon,
++            learnable_weights='mu', mu_bounds=tuple(mu_bounds), nlp_solver=solver,
++            num_threads_batch_solver=threads, nlp_solver_tol_stat=tol)
++        parameters = create_exp10_mu_only_params(tuple(mu_bounds), mu_default)
++        for parameter in parameters:
++            if parameter.name == 'r_diag_sqrt':
++                parameter.default = parameter.default * np.sqrt(rate_scale)
++        pm = AcadosParameterManager(parameters=parameters, N_horizon=n)
++        # mu is an acados p_global, so mu_bounds does NOT enter the generated code and is
++        # deliberately absent from the suffix: scan and training share one compilation.
++        suffix = f'_exp10_{solver}_n{n}_t{round(horizon*1000)}_r{rate_scale:g}_tol{tol:.0e}'.replace('-', 'm').replace('.', 'p')
++        ocp = export_learnable_mpcc_v2_frenet_ocp(pm, N_horizon=n, T_horizon=horizon,
++            nlp_solver=solver, nlp_solver_tol_stat=tol, model_name_suffix=suffix)
++        if exact:
++            ocp.model.name += '_exact'
++            ocp.model.cost_expr_ext_cost_custom_hess = None
++            ocp.solver_options.hessian_approx = 'EXACT'
++            ocp.solver_options.regularize_method = 'PROJECT'
++            ocp.solver_options.reg_epsilon = 1e-6
++            ocp.solver_options.qp_solver_ric_alg = 0
++        initializer = FrenetMpccV2FeasibleInitializer(ocp)
++        self._horizon_shifter = FrenetMpccV2HorizonShifter(ocp)
++        # verbose=False only silences acados' code-generation printout (tens of MB of `cc`
++        # lines per controller in exp09's logs); it changes no solver behaviour.
++        dm = AcadosDiffMpcTorch(ocp, initializer=initializer, export_directory=OUTPUT / 'controller_code',
++            num_threads_batch_solver=threads, dtype=torch.float32, verbose=False)
++        super(LearnableFrenetMpccPlannerV2, self).__init__(param_manager=pm, diff_mpc=dm)
++
++    @contextmanager
++    def no_shift(self):
++        """Solve without advancing the horizon: same time index, warm start from its own solution."""
++        previous = self.cfg.shift_warm_start
++        self.cfg.shift_warm_start = False
++        try:
++            yield self
++        finally:
++            self.cfg.shift_warm_start = previous
++
++
++def make_controller(**kwargs):
++    return ControllerFromPlanner(ExperimentPlanner(**kwargs))
++
++
++@contextmanager
++def no_shift(controller):
++    """``with no_shift(controller):`` for a ControllerFromPlanner or a HierachicalMPCActor."""
++    planner = controller.planner if hasattr(controller, 'planner') else controller.controller.planner
++    with planner.no_shift():
++        yield
++
++
++CONTROLLER_KEYS = ['solver', 'n', 'horizon', 'tol', 'rate_scale', 'exact', 'mu_bounds',
++                   'threads', 'mu_default']
++
++
++# ------------------------------------------------------------------------ diagnostics
++
++def solver_residuals(controller, index: int = 0):
++    """acados KKT residuals (stat, eq, ineq, comp) of the last forward solve."""
++    planner = controller.planner if hasattr(controller, 'planner') else controller
++    solver = planner.diff_mpc.diff_mpc_fun.forward_batch_solver.ocp_solvers[index]
++    try:
++        return np.asarray(solver.get_residuals(), dtype=float).reshape(-1)
++    except Exception:
++        return np.full(4, np.nan)
++
++
++def plan_diagnostics(ctx, n=None, dt=None, index: int = 0):
++    """mu -> predicted-progress diagnostics for one batch element (checklist 17)."""
++    n = N_HORIZON if n is None else n
++    dt = DT if dt is None else dt
++    x = np.asarray(ctx.iterate.x).reshape(-1, n + 1, NX_MPCC_V2)[index]
++    u = np.asarray(ctx.iterate.u).reshape(-1, n, NU_MPCC_V2)[index]
++    v_theta = u[:, 2]
++    e_c = x[:, 1]
++    e_l = x[:, 0] - x[:, 6]
++    return dict(
++        sum_v_theta_pred=float(v_theta.sum()),
++        dt_sum_v_theta_pred=float(dt * v_theta.sum()),
++        theta_terminal=float(x[n, 6]),
++        predicted_s_terminal=float(x[n, 0]),
++        predicted_physical_progress=float(x[n, 0] - x[0, 0]),
++        mean_predicted_v=float(x[:, 3].mean()),
++        max_contour_error=float(np.abs(e_c).max()),
++        max_lag_error=float(np.abs(e_l).max()),
++        v_theta_saturation_fraction=float((v_theta >= V_THETA_MAX - 1e-6).mean()),
++    )
++
++
++# --------------------------------------------------------------------------- fallback
++
++class Fallback:
++    """Layered fallback in front of ``env.step`` (checklist 18).
++
++    1. re-solve with the default mu on a dedicated controller (never the primary solver,
++       so a failed primary solve cannot overwrite the plan we fall back to);
++    2. the next control of the last successful plan;
++    3. emergency: command maximum deceleration and straighten the wheel.
++
++    ``resolve`` returns ``(executed_action, ctx_to_carry, record)``. ``ctx_to_carry`` is the
++    context of the plan actually being followed, so replay warm starts match deployment.
++    """
++
++    def __init__(self, controller_kwargs: dict, env_cfg: RaceCarEnvConfig,
++                 default_mu: float = MU_DEFAULT, enabled: bool = True) -> None:
++        self.kwargs = dict(controller_kwargs)
++        self.env_cfg = env_cfg
++        self.default_mu = float(default_mu)
++        self.enabled = enabled
++        self._controller = None
++        self.reset()
++
++    def reset(self):
++        self._plan = None          # (N, 2) physical controls of the last successful solve
++        self._plan_age = 0
++
++    @property
++    def controller(self):
++        if self._controller is None:
++            self._controller = make_controller(**self.kwargs)
++        return self._controller
++
++    def note_success(self, ctx, index: int = 0):
++        n = int(self.kwargs.get('n', N_HORIZON))
++        u = np.asarray(ctx.iterate.u).reshape(-1, n, NU_MPCC_V2)[index]
++        self._plan = u[:, :2].astype(np.float64).copy()
++        self._plan_age = 0
++
++    def _emergency(self, obs):
++        cfg = self.env_cfg
++        delta = float(obs[5])
++        return np.array([cfg.dthrottle_min,
++                         float(np.clip(-delta / cfg.dt, cfg.ddelta_min, cfg.ddelta_max))],
++                        dtype=np.float64)
++
++    def resolve(self, obs, status, action, ctx, ctx_before=None):
++        """``obs`` 1-D, ``action`` (2,) numpy, ``status`` int, ``ctx`` primary context."""
++        action = np.asarray(action, dtype=np.float64).reshape(-1)
++        ok = int(status) == 0 and bool(np.isfinite(action).all())
++        record = dict(primary_status=int(status), primary_u0=float(action[0]),
++                      primary_u1=float(action[1]), fallback_used=0, fallback_type='none',
++                      fallback_status=-1, plan_age=self._plan_age)
++        if ok:
++            self.note_success(ctx)
++            record.update(executed_u0=float(action[0]), executed_u1=float(action[1]))
++            return action, ctx, record
++        self._plan_age += 1
++        if not self.enabled:
++            record.update(fallback_type='disabled', executed_u0=float(action[0]),
++                          executed_u1=float(action[1]))
++            return action, ctx, record
++        # level 1: default mu, independent solver, warm started exactly like the primary
++        ob = torch.as_tensor(np.asarray(obs, dtype=np.float32))[None]
++        with torch.no_grad():
++            fb_ctx, fb_action = self.controller(
++                ob, torch.tensor([[self.default_mu]], dtype=torch.float32), ctx=ctx_before)
++        fb_status = int(np.asarray(fb_ctx.status).reshape(-1)[0])
++        fb_np = fb_action.numpy()[0].astype(np.float64)
++        if fb_status == 0 and np.isfinite(fb_np).all():
++            self.note_success(fb_ctx)
++            record.update(fallback_used=1, fallback_type='default_mu', fallback_status=fb_status,
++                          executed_u0=float(fb_np[0]), executed_u1=float(fb_np[1]))
++            return fb_np, fb_ctx, record
++        # level 2: next control of the last successful plan
++        if self._plan is not None and self._plan_age < self._plan.shape[0]:
++            u = self._plan[self._plan_age].copy()
++            record.update(fallback_used=1, fallback_type='last_plan', fallback_status=fb_status,
++                          executed_u0=float(u[0]), executed_u1=float(u[1]))
++            return u, ctx, record
++        # level 3: emergency
++        u = self._emergency(obs)
++        record.update(fallback_used=1, fallback_type='emergency', fallback_status=fb_status,
++                      executed_u0=float(u[0]), executed_u1=float(u[1]))
++        return u, ctx, record
++
++
++# ---------------------------------------------------------------------------- rollout
++
++def rollout(controller, mu=MU_DEFAULT, policy=None, substeps=None,
++            saturation=None, seed=0, fallback: Fallback | None = None,
++            max_steps=None, diagnostics=True):
++    """One closed-loop episode. ``policy`` None = pure MPCC at a fixed mu."""
++    env = make_env(substeps, saturation, max_steps)
++    substeps = env.plant.substeps
++    saturation = env.plant.saturation
++    obs, _ = env.reset(seed=seed)
++    if fallback is not None:
++        fallback.reset()
++    ctx = None
++    rows = []
++    done = False
++    n_horizon = int(getattr(getattr(controller, 'planner', controller), 'cfg').N_horizon)
++    while not done:
++        before = obs.copy()
++        ctx_before = ctx
++        with torch.no_grad():
++            ob = torch.tensor(obs, dtype=torch.float32)[None]
++            if policy is None:
++                ctx, action = controller(ob, torch.tensor([[mu]], dtype=torch.float32), ctx=ctx)
++                actual_mu = float(mu)
++            else:
++                result = policy(ob, ctx, deterministic=True)
++                ctx, action = result.ctx, result.action
++                actual_mu = float(result.param.item())
++        status = int(np.asarray(ctx.status).reshape(-1)[0])
++        residuals = solver_residuals(controller) if diagnostics else np.full(4, np.nan)
++        diag = plan_diagnostics(ctx, n=n_horizon) if diagnostics else {}
++        u_np = action.numpy()[0]
++        if fallback is not None:
++            u_np, ctx, fb = fallback.resolve(before, status, u_np, ctx, ctx_before=ctx_before)
++        else:
++            fb = dict(primary_status=status, primary_u0=float(u_np[0]), primary_u1=float(u_np[1]),
++                      fallback_used=0, fallback_type='none', fallback_status=-1, plan_age=0,
++                      executed_u0=float(u_np[0]), executed_u1=float(u_np[1]))
++        obs, reward, terminated, truncated, info = env.step(u_np)
++        assert np.isfinite(obs).all(), 'nonfinite plant state'
++        exp = info['exp']
++        rows.append(dict(step=len(rows) + 1, mu=actual_mu, reward=float(reward), status=status,
++            kkt_stat=float(residuals[0]), kkt_eq=float(residuals[1]),
++            kkt_ineq=float(residuals[2]), kkt_comp=float(residuals[3]),
++            **{f'x{i}': float(v) for i, v in enumerate(before)},
++            **{f'next_x{i}': float(v) for i, v in enumerate(obs)},
++            u0=float(u_np[0]), u1=float(u_np[1]),
++            max_abs_n_substep=exp['max_abs_n_substep'],
++            nominal_boundary_violation=int(exp['nominal_boundary_violation']),
++            substep_saturation_hits=exp['substep_saturation_hits'],
++            **fb, **diag))
++        done = terminated or truncated
++    # Crossing times separate a real lap (s=0 to L) from the -2 m approach.
++    states = np.array([r['x0'] for r in rows] + [float(obs[0])])
++
++    def cross(s):
++        ix = np.flatnonzero((states[:-1] <= s) & (states[1:] > s))
++        if not len(ix):
++            return None
++        i = int(ix[0])
++        return DT * (i + (s - states[i]) / (states[i + 1] - states[i]))
++
++    t0, tf = cross(0.), cross(env.unwrapped._pathlength)
++    episode = info.get('train_episode', {})
++    result = dict(mu=float(mu) if policy is None else float(np.mean([r['mu'] for r in rows])),
++        mu_std=float(np.std([r['mu'] for r in rows])),
++        steps=len(rows), elapsed_s=len(rows) * DT, score=sum(r['reward'] for r in rows),
++        completion=bool(terminated), violation=bool(info['task']['violation']),
++        timeout=bool(info['exp']['timeout']), truncated=bool(truncated),
++        done_for_value=bool(info['exp']['done_for_value']),
++        solver_failures=sum(r['status'] != 0 for r in rows),
++        fallback_count=sum(r['fallback_used'] for r in rows),
++        fallback_types={t: sum(r['fallback_type'] == t for r in rows)
++                        for t in sorted({r['fallback_type'] for r in rows}) if t != 'none'},
++        nominal_boundary_violations=int(sum(r['nominal_boundary_violation'] for r in rows)),
++        hard_environment_violation=bool(info['task']['violation']),
++        max_abs_n=max(r['max_abs_n_substep'] for r in rows),
++        max_abs_n_step_end=max(abs(r['next_x1']) for r in rows),
++        saturation_steps=int(episode.get('saturation_steps', 0)),
++        max_kkt_stat=float(np.nanmax([r['kkt_stat'] for r in rows])),
++        max_v_theta_saturation=float(np.nanmax([r.get('v_theta_saturation_fraction', np.nan) for r in rows])) if diagnostics else None,
++        min_v=float(min(r['next_x3'] for r in rows)),
++        stalled=bool(min(abs(r['next_x3']) for r in rows[-10:]) < 0.01) if len(rows) >= 10 else False,
++        reverse_fraction=float(np.mean([r['next_x3'] < 0 for r in rows])),
++        s_end=float(obs[0]), plant_substeps=substeps, saturation=saturation,
++        finish_time_interp_s=tf, lap_time_interp_s=tf - t0 if tf is not None and t0 is not None else None)
++    env.close()
++    return result, rows
++
++
++# ------------------------------------------------------------- checkpoint acceptance
++
++ACCEPT_ORDER = ['completion', 'hard_environment_violation', 'nominal_boundary_violations',
++                'timeout', 'solver_failures', 'fallback_count', 'lap_time_interp_s']
++
++
++def acceptance_key(result: dict, nominal_boundary: bool = True):
++    """Lexicographic checkpoint/baseline ordering (checklist 3.2). Smaller is better."""
++    inf = float('inf')
++    lap = result.get('lap_time_interp_s')
++    return (
++        0 if result.get('completion') else 1,
++        int(bool(result.get('hard_environment_violation', result.get('violation')))),
++        int(result.get('nominal_boundary_violations', 0)) if nominal_boundary else 0,
++        int(bool(result.get('timeout'))),
++        int(result.get('solver_failures', 0)),
++        int(result.get('fallback_count', 0)),
++        inf if lap is None else float(lap),
++    )
++
++
++def is_acceptable(result: dict, nominal_boundary: bool = True) -> bool:
++    return acceptance_key(result, nominal_boundary)[:6] == (0, 0, 0, 0, 0, 0)
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/instrumented_trainer.py b/scripts/race_car/exp10_mpcc_mu_p0/instrumented_trainer.py
+new file mode 100644
+index 0000000..0527ebc
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/instrumented_trainer.py
+@@ -0,0 +1,296 @@
++"""SAC-FOP train loop with the P0 fixes of sections 7, 8, 9, 13, 14, 15, 18, 19 and 23.
++
++Structurally this is still upstream ``SacFopTrainer.train_loop``; every deviation is marked
++with the checklist section it implements. Nothing in ``leap_c/`` is modified.
++
++Replay tuple (7.1 / 7.2 / 18):
++    (obs, executed_action, reward, obs_prime, done_for_value, kind, ctx_executed)
++``kind``: 0 non-terminal, 1 completion, 2 violation, 3 timeout. Failure transitions are kept.
++"""
++from common import *
++from leap_c.torch.rl.sac_fop import SacFopTrainer
++from leap_c.torch.rl.mpc_actor import StochasticMPCActorOutput
++from leap_c.torch.rl.utils import soft_target_update
++from leap_c.torch.utils.seed import mk_seed
++from leap_c.utils.gym import seed_env
++from typing import Generator
++
++KIND_NONTERMINAL, KIND_COMPLETION, KIND_VIOLATION, KIND_TIMEOUT = 0., 1., 2., 3.
++
++
++class P0Trainer(SacFopTrainer):
++    """Attributes set from the runner script (they are not part of SacFopTrainerConfig):
++
++    fallback            ``Fallback`` armed in front of ``env.step``            (18)
++    actor_start_step    environment step before which actor+alpha stay frozen  (13)
++    critic_min_updates  critic gradient updates required before that release   (13)
++    policy_delay        actor/alpha update once every N critic updates         (14)
++    """
++
++    fallback: Fallback | None = None
++    actor_start_step: int = 0
++    critic_min_updates: int = 0
++    policy_delay: int = 1
++
++    def bellman_target(self, r: torch.Tensor, done_for_value: torch.Tensor,
++                       q_next_min: torch.Tensor, log_p_z_next: torch.Tensor,
++                       alpha: float) -> torch.Tensor:
++        """7.3: y = r + gamma*(Q' - alpha*H') for a normal transition, y = r for a value terminal.
++
++        Factored out of ``train_loop`` so ``checks.py`` can unit-test it on synthetic inputs.
++        ``done_for_value`` is 1 for completion, off-track violation and timeout alike, so a
++        failure step's target contains neither the next-state Q nor the next-state entropy.
++        """
++        factor = self.cfg.entropy_reward_bonus / self.entropy_norm
++        q_target = q_next_min - alpha * log_p_z_next * factor
++        return r[:, None] + self.cfg.gamma * (1 - done_for_value[:, None]) * q_target
++
++    def _log_scale(self) -> torch.Tensor:
++        """9: log|d mu / d z| for the physical <-> box-normalised change of variables.
++
++        Read from the distribution's own ``scale`` rather than hard-coded, so the mu box can
++        change without touching this code (16, last bullet).
++        """
++        return torch.log(self.pi.param_distribution.scale).sum()
++
++    def train_loop(self) -> Generator[tuple[int, float], None, None]:
++        is_terminated = is_truncated = True
++        policy_state = None
++        obs = None
++        self.critic_updates = 0
++        self.actor_updates = 0
++        self.alpha_updates = 0
++
++        while True:
++            if is_terminated or is_truncated:
++                obs, _ = seed_env(self.train_env, mk_seed(self.rng), {"mode": "train"})
++                policy_state = None
++                is_terminated = is_truncated = False
++                if self.fallback is not None:
++                    self.fallback.reset()
++
++            obs_batched = self.buffer.collate([obs])
++
++            with torch.no_grad():
++                pi_output: StochasticMPCActorOutput = self.pi(
++                    obs_batched, policy_state, deterministic=False
++                )
++            primary_action = pi_output.action.cpu().numpy()[0]  # type:ignore
++            param = pi_output.param.cpu().numpy()[0]
++            primary_status = int(np.asarray(pi_output.ctx.status).reshape(-1)[0])
++
++            # 18: do not push a non-converged iterate into the plant. `ctx_exec` is the plan
++            # actually being followed, so replay warm starts match deployment.
++            if self.fallback is not None:
++                action, ctx_exec, fb = self.fallback.resolve(
++                    obs, primary_status, primary_action, pi_output.ctx, ctx_before=policy_state)
++            else:
++                action, ctx_exec = primary_action, pi_output.ctx
++                fb = dict(fallback_used=0, fallback_type='none', fallback_status=-1)
++
++            self.report_stats("train_trajectory", {"param": param, "action": action}, verbose=True)
++            self.report_stats("train_policy_rollout", pi_output.stats, verbose=True)
++
++            obs_prime, reward, is_terminated, is_truncated, info = self.train_env.step(action)
++            exp = info["exp"]
++
++            # 6.2 / 7.1: an explicit failure taxonomy instead of raw `is_terminated`.
++            violation = bool(exp["violation"])
++            timeout = bool(exp["timeout"])
++            done_for_value = bool(is_terminated or violation or timeout)
++            kind = (KIND_COMPLETION if is_terminated else
++                    KIND_VIOLATION if violation else
++                    KIND_TIMEOUT if timeout else KIND_NONTERMINAL)
++
++            if "episode" in info or "task" in info:
++                self.report_stats("train", info.get("episode", {}) | info.get("task", {}))
++            self.report_stats("train_step", {
++                "primary_solver_failed": float(primary_status != 0),
++                "fallback_used": float(fb["fallback_used"]),
++                "done_for_value": float(done_for_value),
++                "violation": float(violation), "timeout": float(timeout),
++                "nominal_boundary_violation": float(exp["nominal_boundary_violation"]),
++                "max_abs_n_substep": exp["max_abs_n_substep"],
++                # 19: the solver-failure label. The risk model C_psi itself is NOT trained here.
++                "solver_failure_label": float(primary_status != 0),
++            })
++            if "train_episode" in info:
++                self.report_stats("train_episode", info["train_episode"], with_smoothing=False)
++
++            # 7.2: violation and timeout transitions are stored, not dropped.
++            self.buffer.put((obs, action, reward, obs_prime, float(done_for_value), kind, ctx_exec))
++
++            obs = obs_prime
++            policy_state = ctx_exec
++
++            if (
++                self.state.step >= self.cfg.train_start
++                and len(self.buffer) >= self.cfg.batch_size
++                and self.state.step % self.cfg.update_freq == 0
++            ):
++                o, a, r, o_prime, dfv, kind_b, ps_sol = self.buffer.sample(self.cfg.batch_size)
++
++                # 15: the current state is the SAME time index, so the horizon must not shift.
++                with no_shift(self.pi.controller):
++                    pi_o = self.pi(o, ps_sol)
++                with torch.no_grad():
++                    # The next state IS one step ahead, so here shifting is correct.
++                    pi_o_prime = self.pi(o_prime, ps_sol)
++
++                pi_o_stats = pi_o.stats
++
++                dudp = self.pi.controller.jacobian_action_param(ctx=pi_o.ctx)
++                dudp_norm = np.linalg.matrix_norm(dudp)
++                zero_grads = np.isclose(dudp_norm, 0.0)
++                finite_jac = np.isfinite(dudp).all(axis=(1, 2))
++
++                status_o = np.asarray(pi_o.status).reshape(-1) == 0
++                status_op = np.asarray(pi_o_prime.status).reshape(-1) == 0
++                finite_a = torch.isfinite(pi_o.action).all(dim=-1).cpu().numpy()
++                finite_ap = torch.isfinite(pi_o_prime.action).all(dim=-1).cpu().numpy()
++                terminal = dfv.detach().cpu().numpy().reshape(-1) > 0.5
++
++                # 8.1 critic: every finite actual transition, including violation and timeout.
++                # A terminal target needs no next-state action, so pi_o_prime may fail there.
++                critic_np = terminal | (status_op & finite_ap)
++                # 8.1 actor: only where the CURRENT policy's solve and its sensitivity are usable.
++                actor_np = status_o & finite_a & finite_jac
++                critic_mask = torch.as_tensor(critic_np, dtype=torch.bool, device=self.buffer.device)
++                actor_mask = torch.as_tensor(actor_np, dtype=torch.bool, device=self.buffer.device)
++
++                if not bool(critic_mask.any()):
++                    self.report_stats('skipped_update', {'all_failed': 1.0})
++                    yield 1, float(reward)
++                    continue
++
++                log_scale = self._log_scale()
++                # 9.1 / 9.2: one entropy coordinate (z) for alpha loss, critic bonus, actor loss
++                # and every log line. log p_z = log p_mu + log|d mu / d z|.
++                log_p_z = pi_o.log_prob + log_scale
++                log_p_z_next = pi_o_prime.log_prob + log_scale
++                log_p = log_p_z / self.entropy_norm
++
++                train_actor = (
++                    self.state.step >= self.actor_start_step
++                    and self.critic_updates >= self.critic_min_updates
++                    and self.critic_updates % self.policy_delay == 0
++                )
++
++                # ---------------------------------------------------- temperature (13, 14)
++                alpha_loss_value = float('nan')
++                if self.alpha_optim is not None and train_actor:
++                    alpha_loss = -torch.mean(
++                        self.log_alpha.exp() * (log_p[actor_mask] + self.target_entropy).detach()
++                    ) if bool(actor_mask.any()) and self.target_entropy is not None else None
++                    if alpha_loss is not None:
++                        self.alpha_optim.zero_grad()
++                        alpha_loss.backward()
++                        self.alpha_optim.step()
++                        self.alpha_updates += 1
++                        alpha_loss_value = float(alpha_loss.detach())
++
++                # ---------------------------------------------------------- critic (7.3, 8)
++                alpha = self.log_alpha.exp().item()
++                oc, ac, rc = o[critic_mask], a[critic_mask], r[critic_mask]
++                oc_prime, dfvc = o_prime[critic_mask], dfv[critic_mask]
++                kindc = kind_b[critic_mask]
++                with torch.no_grad():
++                    q_next = torch.cat(
++                        self.q_target(oc_prime, pi_o_prime.action[critic_mask]), dim=1)
++                    q_next_min = torch.min(q_next, dim=1, keepdim=True).values
++                    target = self.bellman_target(rc, dfvc, q_next_min,
++                                                 log_p_z_next[critic_mask], alpha)
++
++                q = torch.cat(self.q(oc, ac), dim=1)
++                td = q - target
++                q_loss = td.square().mean()
++                self.q_optim.zero_grad()
++                q_loss.backward()
++                self.q_optim.step()
++                self.critic_updates += 1
++
++                # 8.2 / 23.1: is the failure -> low-Q -> actor link actually present?
++                # Every key is emitted on EVERY update (nan when that kind is absent from the
++                # batch), because the CSV logger fixes its header from the first row it sees:
++                # a key that only appears later would never reach the file.
++                per_kind = {}
++                for name, code in (('success', KIND_COMPLETION), ('violation', KIND_VIOLATION),
++                                   ('timeout', KIND_TIMEOUT), ('nonterminal', KIND_NONTERMINAL)):
++                    sel = (kindc == code)
++                    n = int(sel.sum())
++                    per_kind[f'n_{name}'] = float(n)
++                    per_kind[f'critic_loss_{name}'] = float(td[sel].square().mean()) if n else float('nan')
++                    per_kind[f'Q_{name}'] = float(q[sel].mean()) if n else float('nan')
++                    per_kind[f'target_{name}'] = float(target[sel].mean()) if n else float('nan')
++
++                # ------------------------------------------------------------ actor (8.1, 14)
++                gq = ge = None
++                pi_loss_value = float('nan')
++                if train_actor and bool(actor_mask.any()):
++                    oa = o[actor_mask]
++                    q_pi = torch.cat(self.q(oa, pi_o.action[actor_mask]), dim=1)
++                    min_q_pi = torch.min(q_pi, dim=1, keepdim=True).values
++                    log_p_a = log_p[actor_mask]
++                    pi_loss = (alpha * log_p_a - min_q_pi).mean()
++                    parameters = tuple(self.pi.mlp.parameters())
++                    gq = torch.cat([g.reshape(-1) for g in torch.autograd.grad(
++                        -min_q_pi.mean(), parameters, retain_graph=True)])
++                    ge = torch.cat([g.reshape(-1) for g in torch.autograd.grad(
++                        (alpha * log_p_a).mean(), parameters, retain_graph=True)])
++                    self.pi_optim.zero_grad()
++                    pi_loss.backward()
++                    self.pi_optim.step()
++                    self.actor_updates += 1
++                    pi_loss_value = float(pi_loss.detach())
++
++                if self.state.step % self.cfg.soft_update_freq == 0:
++                    soft_target_update(self.q, self.q_target, self.cfg.tau)
++
++                physical_dudp = dudp[:, :2, :]
++                entropy_z = float(-log_p_z.mean().detach())
++                diagnostic = {
++                    # 9.4 entropy bookkeeping, all in one coordinate
++                    'entropy_mu': float(-pi_o.log_prob.mean().detach()),
++                    'entropy_z': entropy_z,
++                    'normalized_entropy_z': float(-log_p.mean().detach()),
++                    'target_entropy': float('nan') if self.target_entropy is None
++                                      else float(self.target_entropy),
++                    'entropy_gap_z': float('nan') if self.target_entropy is None else
++                                     float(-log_p.mean().detach()) - float(self.target_entropy),
++                    'log_scale': float(log_scale),
++                    'alpha': alpha,
++                    'mu_mean': float(pi_o.param.detach().mean()),
++                    'mu_std': float(pi_o.param.detach().std()),
++                    # 23.1 gradient decomposition
++                    'actor_q_grad_norm': float(gq.norm()) if gq is not None else float('nan'),
++                    'actor_entropy_grad_norm': float(ge.norm()) if ge is not None else float('nan'),
++                    'actor_gradient_cosine': (float(torch.dot(gq, ge) / (gq.norm() * ge.norm() + 1e-20))
++                                              if gq is not None else float('nan')),
++                    'physical_dudp_norm': float(np.linalg.matrix_norm(physical_dudp).mean()),
++                    'physical_dudp_zero_fraction': float(
++                        np.isclose(np.linalg.matrix_norm(physical_dudp), 0).mean()),
++                    'dudp_nonzero_fraction': float(1 - zero_grads.mean()),
++                    'dudp_norm_median': float(np.median(dudp_norm)),
++                    'dudp_norm_max': float(np.max(dudp_norm)),
++                    # 18 / 23.1 reliability
++                    'solver_failure_fraction': float(1 - status_o.mean()),
++                    'next_solver_failure_fraction': float(1 - status_op.mean()),
++                    'critic_kept_fraction': float(critic_np.mean()),
++                    'actor_kept_fraction': float(actor_np.mean()),
++                    'critic_dropped_nonterminal_fraction': float((~critic_np & ~terminal).mean()),
++                    'terminal_fraction': float(terminal.mean()),
++                    # 14 update accounting
++                    'critic_updates': float(self.critic_updates),
++                    'actor_updates': float(self.actor_updates),
++                    'alpha_updates': float(self.alpha_updates),
++                    'actor_released': float(train_actor),
++                } | per_kind
++                self.report_stats('gradient', diagnostic, with_smoothing=False)
++                self.report_stats("loss", {
++                    "q_loss": q_loss.item(), "pi_loss": pi_loss_value, "alpha_loss": alpha_loss_value,
++                    "alpha": alpha, "q": q.mean().item(), "q_target": target.mean().item(),
++                    "entropy": entropy_z,
++                } | diagnostic)
++                self.report_stats("train_policy_update", pi_o_stats, verbose=True)
++
++            yield 1, float(reward)
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/integration_sweep.py b/scripts/race_car/exp10_mpcc_mu_p0/integration_sweep.py
+new file mode 100644
+index 0000000..aeaaa19
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/integration_sweep.py
+@@ -0,0 +1,148 @@
++"""Read-only plant-integration diagnostics (checklist 5). No training, no parameter updates.
++
++5.1 open loop: one fixed initial state and one fixed action sequence, integrated at several
++    RK4 sub-step counts and under both actuator-saturation semantics.
++5.2 closed loop: fixed mu = 0.10, full episode per setting.
++5.3 pick the SMALLEST sub-step count that meets the pre-declared stability thresholds.
++5.4 compare 'clip once per 0.1 s step' against 'hard saturation inside every sub-step'.
++"""
++from common import *
++import argparse
++
++# 5.3 thresholds declared BEFORE looking at the numbers.
++THRESHOLDS = dict(lap_time_rel=0.01,        # < 1 % lap-time change vs the next finer setting
++                  max_abs_n_abs=0.005,      # < 5 mm change of the largest lateral deviation
++                  state_rel=0.01)           # < 1 % relative final-state error vs ground truth
++
++SUBSTEPS = [1, 2, 5, 10]
++REFERENCE_SUBSTEPS = 40     # ground truth for the open-loop comparison
++SATURATIONS = ['per_substep', 'per_step']
++
++
++def open_loop(x0, actions, substeps, saturation):
++    """Integrate a fixed action sequence, mirroring RaceCarEnv.step's clip order."""
++    env = make_env(substeps, saturation)
++    raw = env.unwrapped
++    plant = env.plant
++    x = np.asarray(x0, dtype=np.float64).copy()
++    traj = [x.copy()]
++    lo, hi = raw.action_space.low, raw.action_space.high
++    for u in actions:
++        u = np.clip(np.asarray(u, dtype=np.float64), lo, hi)
++        x = plant(x, u, raw.cfg.dt)
++        x = np.asarray(x, dtype=np.float64).copy()
++        # 'per_step' reproduces the environment: one clip after the whole step.
++        x[4] = min(max(x[4], raw.cfg.throttle_min), raw.cfg.throttle_max)
++        x[5] = min(max(x[5], raw.cfg.delta_min), raw.cfg.delta_max)
++        traj.append(x.copy())
++    pathlength = float(raw._pathlength)
++    env.close()
++    return np.array(traj), pathlength
++
++
++def crossing_time(states, s_target):
++    ix = np.flatnonzero((states[:-1] <= s_target) & (states[1:] > s_target))
++    if not len(ix):
++        return None
++    i = int(ix[0])
++    return DT * (i + (s_target - states[i]) / (states[i + 1] - states[i]))
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--name', default='integration_sweep')
++    p.add_argument('--mu', type=float, default=MU_DEFAULT)
++    args = p.parse_args()
++    out = OUTPUT / args.name
++    out.mkdir(exist_ok=False)
++    kwargs = dict(solver='SQP', n=N_HORIZON, horizon=T_HORIZON, tol=1e-4,
++                  rate_scale=1e4, exact=True, mu_bounds=MU_BOX_SCAN)
++    assert abs(T_HORIZON / N_HORIZON - DT) < 1e-12, 'shooting interval must equal the control period'
++    save_json(out / 'config.json', dict(**kwargs, dt=DT, max_steps=MAX_STEPS, mu=args.mu,
++        substeps=SUBSTEPS, reference_substeps=REFERENCE_SUBSTEPS, saturations=SATURATIONS,
++        thresholds=THRESHOLDS, reward=dict(w_progress=REWARD.w_progress, w_time=REWARD.w_time,
++        w_bonus=REWARD.w_bonus, w_violation=REWARD.w_violation), timeout_penalty=TIMEOUT_PENALTY))
++
++    controller = make_controller(**kwargs)
++
++    # --------------------------------------------------- 5.2 closed loop, every setting
++    closed = []
++    action_sequences = {}
++    for saturation in SATURATIONS:
++        for substeps in SUBSTEPS:
++            result, rows = rollout(controller, mu=args.mu, substeps=substeps,
++                                   saturation=saturation, fallback=None)
++            result['saturation'] = saturation
++            closed.append(result)
++            save_csv(out / f'closed_{saturation}_sub{substeps}.csv', rows)
++            action_sequences[(saturation, substeps)] = np.array([[r['u0'], r['u1']] for r in rows])
++            print('[closed]', saturation, substeps, {k: result[k] for k in
++                  ['steps', 'completion', 'violation', 'timeout', 'lap_time_interp_s', 'score',
++                   'solver_failures', 'max_abs_n', 'nominal_boundary_violations',
++                   'saturation_steps']}, flush=True)
++    save_json(out / 'closed_loop.json', closed)
++    save_csv(out / 'closed_loop.csv', [{k: v for k, v in r.items()
++                                        if not isinstance(v, dict)} for r in closed])
++
++    # ------------------------------------------------ 5.1 open loop, identical actions
++    # The action sequence comes from the finest closed-loop run so it is a realistic,
++    # constraint-respecting sequence rather than an arbitrary excitation.
++    actions = action_sequences[('per_substep', max(SUBSTEPS))]
++    x0 = make_env().reset(seed=0)[0].copy()
++    ref_traj, pathlength = open_loop(x0, actions, REFERENCE_SUBSTEPS, 'per_substep')
++    rows = []
++    for saturation in SATURATIONS:
++        for substeps in SUBSTEPS + [REFERENCE_SUBSTEPS]:
++            traj, _ = open_loop(x0, actions, substeps, saturation)
++            err = np.abs(traj - ref_traj)
++            scale = np.maximum(np.abs(ref_traj).max(axis=0), 1e-9)
++            rows.append(dict(saturation=saturation, plant_substeps=substeps,
++                rk4_step_s=DT / substeps,
++                max_state_error=float(err.max()),
++                max_state_error_rel=float((err / scale).max()),
++                final_state_error=float(np.linalg.norm(traj[-1] - ref_traj[-1])),
++                final_state_error_rel=float(np.linalg.norm((traj[-1] - ref_traj[-1]) / scale)),
++                final_s=float(traj[-1, 0]), final_v=float(traj[-1, 3]),
++                max_abs_n=float(np.abs(traj[:, 1]).max()),
++                nominal_violation=bool(np.abs(traj[:, 1]).max() > NOMINAL_N_MAX),
++                hard_violation=bool(np.abs(traj[:, 1]).max() > HARD_N_MAX),
++                finish_crossing_s=crossing_time(traj[:, 0], pathlength),
++                start_crossing_s=crossing_time(traj[:, 0], 0.0),
++                max_abs_D=float(np.abs(traj[:, 4]).max()),
++                max_abs_delta=float(np.abs(traj[:, 5]).max())))
++            print('[open]', rows[-1], flush=True)
++    save_csv(out / 'open_loop.csv', rows)
++    save_json(out / 'open_loop.json', rows)
++
++    # ----------------------------------------------------------- 5.3 recommendation
++    verdict = []
++    for saturation in SATURATIONS:
++        series = sorted([r for r in closed if r['saturation'] == saturation],
++                        key=lambda r: r['plant_substeps'])
++        for coarse, fine in zip(series, series[1:]):
++            lap_c, lap_f = coarse['lap_time_interp_s'], fine['lap_time_interp_s']
++            rel = None if not (lap_c and lap_f) else abs(lap_c - lap_f) / lap_f
++            verdict.append(dict(saturation=saturation,
++                substeps=coarse['plant_substeps'], finer=fine['plant_substeps'],
++                lap_time_rel_change=rel,
++                lap_time_ok=bool(rel is not None and rel < THRESHOLDS['lap_time_rel']),
++                safety_class_same=bool((coarse['completion'], coarse['violation'], coarse['timeout'],
++                    coarse['nominal_boundary_violations'] > 0) ==
++                    (fine['completion'], fine['violation'], fine['timeout'],
++                     fine['nominal_boundary_violations'] > 0)),
++                solver_failures_same=bool(coarse['solver_failures'] == fine['solver_failures']),
++                max_abs_n_change=abs(coarse['max_abs_n'] - fine['max_abs_n']),
++                max_abs_n_ok=bool(abs(coarse['max_abs_n'] - fine['max_abs_n'])
++                                  < THRESHOLDS['max_abs_n_abs'])))
++    save_json(out / 'verdict.json', verdict)
++    for v in verdict:
++        print('[verdict]', v, flush=True)
++    log('积分收敛诊断（清单五）',
++        f'无训练、无参数更新。dt={DT}，N={N_HORIZON}，固定 μ={args.mu}。'
++        f'开环用最细设置的动作序列在 substeps={SUBSTEPS}+{REFERENCE_SUBSTEPS} 下重放；'
++        f'闭环对 {SATURATIONS} 两种执行器饱和语义各跑一遍。阈值（事先声明）：{THRESHOLDS}。\n\n'
++        f'结果：`{args.name}/closed_loop.csv`、`{args.name}/open_loop.csv`、`{args.name}/verdict.json`')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/mu_params.py b/scripts/race_car/exp10_mpcc_mu_p0/mu_params.py
+new file mode 100644
+index 0000000..eeb6e48
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/mu_params.py
+@@ -0,0 +1,70 @@
++"""exp10's copy of ``create_mpcc_v2_mu_only_params`` (checklist 16 + user decision on the box).
++
++`leap_c` is NOT modified. The upstream factory is copied here verbatim except for two
++deliberate changes, both forced by the measured safe-mu set:
++
++1. Upstream asserts ``0 < low <= MU <= high`` with ``MU = 0.1``. The scan
++   (docs/04_mu_scan.md) shows mu = 0.1 runs off the track at dt = 0.1 / N = 20, so the
++   chosen actor box [0.03, 0.09] cannot contain it. That assert is replaced by one that
++   only demands a positive, increasing box containing the requested default.
++2. The default (== the residual anchor the actor learns an offset from, and the value
++   ``learnable_default_flat`` returns) becomes a caller-supplied ``mu_default`` instead of
++   the hard-coded 0.1. Leaving it at 0.1 would put the anchor OUTSIDE the box and trip
++   ``SquashedGaussian.inverse``'s bounds assertion.
++
++Everything else -- which weights are learnable, which are compile-time fixed, and their
++numeric values -- is unchanged, so the generated OCP is the same problem exp09 solved.
++"""
++from __future__ import annotations
++
++import gymnasium as gym
++import numpy as np
++
++from leap_c.examples.race_car.mpcc_acados_ocp_v2 import (
++    MU,
++    Q_C,
++    Q_E_C,
++    Q_E_L,
++    Q_L,
++    R_DER_D,
++    R_DER_DELTA,
++)
++from leap_c.ocp.acados.parameters import AcadosParameter
++
++UPSTREAM_MU_DEFAULT = MU  # 0.1; kept only so the deviation is visible in run_config.json
++
++
++def create_exp10_mu_only_params(
++    mu_bounds: tuple[float, float],
++    mu_default: float,
++) -> list[AcadosParameter]:
++    """Expose ``mu`` alone; every other MPCC v2 weight stays fixed at its validated default."""
++    low, high = map(float, mu_bounds)
++    mu_default = float(mu_default)
++    if not 0.0 < low <= mu_default <= high or low >= high:
++        raise ValueError(
++            f"mu_bounds must be positive, increasing and contain mu_default; "
++            f"got bounds=({low}, {high}) default={mu_default}"
++        )
++
++    def fixed(name: str, value: np.ndarray | float) -> AcadosParameter:
++        return AcadosParameter(name, default=np.atleast_1d(np.asarray(value, dtype=np.float64)))
++
++    return [
++        fixed("q_c_sqrt", np.sqrt(Q_C)),
++        fixed("q_l_sqrt", np.sqrt(Q_L)),
++        AcadosParameter(
++            "mu",
++            default=np.array([mu_default], dtype=np.float64),
++            space=gym.spaces.Box(
++                low=np.array([low], dtype=np.float64),
++                high=np.array([high], dtype=np.float64),
++                dtype=np.float64,
++            ),
++            interface="learnable",
++            splits="global",
++        ),
++        fixed("r_diag_sqrt", np.sqrt(np.array([R_DER_D, R_DER_DELTA]))),
++        fixed("q_e_c_sqrt", np.sqrt(Q_E_C)),
++        fixed("q_e_l_sqrt", np.sqrt(Q_E_L)),
++    ]
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/smoke.py b/scripts/race_car/exp10_mpcc_mu_p0/smoke.py
+new file mode 100644
+index 0000000..aafca90
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/smoke.py
+@@ -0,0 +1,216 @@
++"""Staged SAC-FOP runs (checklist 11, 12, 13, 14, 22, 23). Run baseline.py first.
++
++Stages (22):
++    a  implementation validation -- tens of environment steps, NO parameter update at all
++    b  critic-only              -- critic trains, actor and alpha stay frozen
++    c  short smoke              -- 500..2000 steps, everything on
++    d  fair physical budget     -- 20,000 steps (needs explicit confirmation before running)
++
++The schedule of section 11/13 is written for 20,000 steps; for a shorter run it is scaled
++by steps/20000 (with floors) so a mini run actually reaches the actor-release point instead
++of stopping inside the critic warm-up. The scaling is recorded in run_config.json.
++"""
++from common import *
++from instrumented_trainer import P0Trainer
++from run_sac_fop import create_cfg
++from dataclasses import asdict
++import argparse
++import time
++
++# 11: reference schedule at the fair 20k budget.
++REFERENCE_STEPS = 20_000
++REFERENCE = dict(train_start=1_000, val_freq=2_000, critic_min_updates=500,
++                 log_interval=200, log_window=400)
++FLOORS = dict(train_start=200, val_freq=250, critic_min_updates=25,
++              log_interval=25, log_window=50)
++
++
++def scaled_schedule(steps: int) -> dict:
++    scale = steps / REFERENCE_STEPS
++    return {k: max(FLOORS[k], int(round(v * scale))) for k, v in REFERENCE.items()}
++
++
++class SmokeTrainer(P0Trainer):
++    def validate(self):
++        # 23.3: a fresh solver and ctx=None at every checkpoint isolates evaluation from
++        # the training solver's history as well as from the training batches.
++        train_controller = self.pi.controller
++        self.pi.controller = make_controller(**self.controller_kwargs)
++        try:
++            result, trajectory = rollout(self.pi.controller, policy=self.pi,
++                                         fallback=Fallback(self.controller_kwargs,
++                                                           make_env().unwrapped.cfg))
++        finally:
++            self.pi.controller = train_controller
++        result['timestamp'] = self.state.step
++        result['acceptance_key'] = list(acceptance_key(result))
++        result['is_acceptable'] = is_acceptable(result)
++        save_json(self.output_path / f'validation_{self.state.step}.json', result)
++        save_csv(self.output_path / f'validation_{self.state.step}.csv', trajectory)
++        # 23.3: report the full safety / completion / numerical-reliability set, not only return.
++        self.report_stats('val', dict(
++            score=result['score'], length=result['steps'],
++            completion=float(result['completion']), violation=float(result['violation']),
++            timeout=float(result['timeout']),
++            nominal_boundary_violations=float(result['nominal_boundary_violations']),
++            max_abs_n=result['max_abs_n'], mu=result['mu'], mu_std=result['mu_std'],
++            elapsed_s=result['elapsed_s'],
++            lap_time_interp_s=result['lap_time_interp_s'] or float('nan'),
++            solver_failures=float(result['solver_failures']),
++            fallback_count=float(result['fallback_count']),
++            max_kkt_stat=result['max_kkt_stat'],
++            is_acceptable=float(result['is_acceptable'])), with_smoothing=False)
++        print('[validation]', {k: v for k, v in result.items() if not isinstance(v, dict)}, flush=True)
++        return result['score']
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--stage', required=True, choices=['a', 'b', 'c', 'd'])
++    p.add_argument('--steps', type=int, default=None)
++    p.add_argument('--lr-pi', type=float, default=3e-4)          # 12
++    p.add_argument('--seed', type=int, default=0)
++    p.add_argument('--name', default=None)
++    p.add_argument('--threads', type=int, default=BATCH_SOLVER_THREADS)
++    p.add_argument('--i-confirm-long-run', action='store_true')
++    args = p.parse_args()
++
++    steps = args.steps if args.steps is not None else {'a': 40, 'b': 2_000, 'c': 2_000,
++                                                       'd': REFERENCE_STEPS}[args.stage]
++    if steps > 5_000 and not args.i_confirm_long_run:
++        raise SystemExit(f'{steps} steps is a long run; pass --i-confirm-long-run to proceed.')
++    name = args.name or f'stage{args.stage}_{steps}_lrpi{args.lr_pi:g}_seed{args.seed}'
++
++    # ---------------------------------------------------- 21: baseline gate, read-only
++    baseline = OUTPUT / 'baseline_dt010_n20_reward600'
++    bsummary = json.loads((baseline / 'summary.json').read_text())
++    bresults = json.loads((baseline / 'results.json').read_text())
++    start_point = next((r for r in bresults if abs(r['mu'] - MU_START) < 1e-9), None)
++    assert start_point is not None, f'mu={MU_START} is not in the baseline scan'
++    assert start_point['acceptable'], f'the training start mu={MU_START} is not acceptable'
++    in_box = [r for r in bresults if MU_BOX_TRAIN[0] - 1e-9 <= r['mu'] <= MU_BOX_TRAIN[1] + 1e-9]
++    gate = dict(
++        start_mu=MU_START, start_lap_time_s=start_point['lap_time_interp_s'],
++        start_acceptable=bool(start_point['acceptable']),
++        start_solver_failures=start_point['solver_failures'],
++        start_fallback_count=start_point['fallback_count'],
++        scanned_in_box=[r['mu'] for r in in_box],
++        acceptable_in_box=[r['mu'] for r in in_box if r['acceptable']],
++        unsafe_in_box=[r['mu'] for r in in_box if not r['acceptable']],
++        oracle_a_lat_compliant=ORACLE_MU_A_LAT_COMPLIANT,
++        oracle_acceptance_rule=ORACLE_MU_ACCEPTANCE_RULE,
++        # 21 asks for "default mu = 0.10 completes". It does not at dt=0.1/N=20 (docs/04),
++        # so the gate is restated on the actual training start. Recorded, not hidden.
++        checklist_21_default_mu_gate='not satisfiable: mu=0.10 leaves the track (docs/04)',
++        connected_component_with_default=bsummary['connected_component_with_default'])
++
++    out = OUTPUT / name
++    out.mkdir(exist_ok=False)
++    sched = scaled_schedule(steps)
++    kwargs = dict(solver='SQP', n=N_HORIZON, horizon=T_HORIZON, tol=1e-4, rate_scale=1e4,
++                  exact=True, mu_bounds=MU_BOX_TRAIN, mu_default=MU_START, threads=args.threads)
++
++    cfg = create_cfg('race_car_mpcc_v2_mu', args.seed, variant='fop', ckpt_modus='all').trainer
++    cfg.train_steps = steps
++    cfg.val_num_rollouts = 1
++    cfg.val_num_render_rollouts = 0
++    cfg.val_report_score = 'final'
++    cfg.batch_size = 64
++    cfg.buffer_size = 40_000                      # 11
++    cfg.update_freq = 8                           # 11.1 (the checklist's 24 says 16; D3 chose 8)
++    cfg.gamma = GAMMA                             # 10 / docs/07: 0.995 keeps 20 s of physical time
++    cfg.tau = .02
++    cfg.lr_q = 3e-4                               # 12
++    cfg.lr_pi = args.lr_pi                        # 12
++    cfg.lr_alpha = 3e-4                           # 12
++    cfg.init_alpha = .05
++    cfg.target_entropy = -2.0                     # 9.3: explicit, no implicit None resolution
++    cfg.actor.mlp.hidden_dims = None              # observation-independent scalar actor
++    cfg.actor.residual = True
++    cfg.actor.distribution_kwargs = {}
++    cfg.critic_extractor_name = 'scaling'
++    cfg.train_start = sched['train_start']
++    cfg.val_freq = sched['val_freq']
++    cfg.log.interval = sched['log_interval']
++    cfg.log.window = sched['log_window']
++    cfg.log.verbose = False
++
++    # 22: what each stage switches off.
++    if args.stage == 'a':
++        cfg.train_start = steps + 1               # collect only; no optimizer ever steps
++        cfg.val_freq = max(1, steps)
++    actor_start_step = steps + 1 if args.stage in ('a', 'b') else cfg.train_start
++    critic_min_updates = 0 if args.stage in ('a', 'b') else sched['critic_min_updates']  # 13
++    # 13: alpha is frozen with the actor by the `train_actor` gate in the train loop, so
++    # stage b must NOT set lr_alpha=None -- upstream ties target_entropy to lr_alpha and
++    # would resolve it to None, which is a different experiment (no temperature target).
++
++    torch.set_num_threads(1)
++    trainer = SmokeTrainer(cfg=cfg, val_env=make_env(), train_env=make_env(),
++                           controller=make_controller(**kwargs), output_path=out,
++                           device='cpu', dtype=torch.float32)
++    trainer.controller_kwargs = kwargs
++    trainer.fallback = Fallback(kwargs, make_env().unwrapped.cfg)     # 18
++    trainer.actor_start_step = actor_start_step                      # 13
++    trainer.critic_min_updates = critic_min_updates                  # 13
++    trainer.policy_delay = 2                                         # 14
++
++    # Align the deterministic policy with MU_START exactly, so the step-0 validation must
++    # reproduce the baseline scan point at that mu (the padded transform otherwise offsets it).
++    with torch.no_grad():
++        d = trainer.pi.param_distribution
++        anchor = torch.tensor([MU_START])
++        desired = torch.atanh((anchor - d.loc) / (d.scale * (1 - 2 * d.padding)))
++        trainer.pi.mlp.param[0] = desired[0] - d.inverse(anchor)[0]
++
++    # 9.4: everything needed to reinterpret the entropy numbers later.
++    log_scale = float(torch.log(trainer.pi.param_distribution.scale).sum())
++    entropy_cfg = dict(entropy_coordinate='z', mu_center=float(trainer.pi.param_distribution.loc[0]),
++                       mu_half_width=float(trainer.pi.param_distribution.scale[0]),
++                       target_entropy=trainer.target_entropy, entropy_norm=trainer.entropy_norm,
++                       log_scale=log_scale, mu_box=list(MU_BOX_TRAIN), mu_start=MU_START,
++                       upstream_mu_default_not_used=0.1)
++    save_json(out / 'run_config.json', dict(
++        stage=args.stage, steps=steps, trainer=asdict(cfg), controller=kwargs,
++        reward=asdict(REWARD), timeout_penalty=TIMEOUT_PENALTY,
++        plant_substeps=PLANT_SUBSTEPS, saturation=SATURATION, dt=DT, max_steps=MAX_STEPS,
++        nominal_n_max=NOMINAL_N_MAX, hard_n_max=HARD_N_MAX,
++        schedule=sched, actor_start_step=actor_start_step,
++        critic_min_updates=critic_min_updates, policy_delay=2,
++        entropy=entropy_cfg, baseline_gate=gate,
++        deviations_from_checklist=[
++            'update_freq=8 per section 11.1; section 24 says 16 (D3).',
++            'gamma=0.995 not 0.99, so dt/(1-gamma) stays 20 s as section 10 HEADING asks (docs/07).',
++            f'actor box {list(MU_BOX_TRAIN)} is not fully safe: 0.085 leaves the track and '
++            '0.030-0.035 times out. Deliberate, so the optimum is interior and both failure '
++            'terms are reachable (docs/05, docs/08).',
++            'mu parameter factory copied to mu_params.py so the box need not contain 0.1.',
++            'section 8.1 target fallback for a failed NEXT-state solve is not implemented; '
++            'those non-terminal samples are dropped from the critic batch and the dropped '
++            'fraction is logged as critic_dropped_nonterminal_fraction.',
++            'section 19 records the solver-failure label but trains no risk model C_psi.',
++            f'schedule scaled by steps/{REFERENCE_STEPS} with floors for mini runs.',
++        ]))
++
++    log(f'stage {args.stage}: {steps} 步（{name}）',
++        f'μ box={MU_BOX_TRAIN}，起始 μ={MU_START}（baseline 一圈 {start_point["lap_time_interp_s"]:.4f} s），'
++        f'γ={GAMMA}，lr_pi={args.lr_pi}，target_entropy=-2（z 坐标），update_freq=8，policy_delay=2，'
++        f'threads={args.threads}。actor 释放于 step≥{actor_start_step} 且 critic 更新≥{critic_min_updates}。'
++        f'\n\n配置：`{name}/run_config.json`')
++    start = time.monotonic()
++    score = trainer.run()
++    elapsed = time.monotonic() - start
++    save_json(out / 'timing.json', dict(wall_time_s=elapsed, train_steps=trainer.state.step,
++                                        final_score=score, seconds_per_step=elapsed / max(1, trainer.state.step),
++                                        critic_updates=getattr(trainer, 'critic_updates', 0),
++                                        actor_updates=getattr(trainer, 'actor_updates', 0),
++                                        alpha_updates=getattr(trainer, 'alpha_updates', 0)))
++    print(f'[done] stage={args.stage} steps={trainer.state.step} score={score} '
++          f'wall={elapsed:.1f}s critic_updates={getattr(trainer, "critic_updates", 0)} '
++          f'actor_updates={getattr(trainer, "actor_updates", 0)}', flush=True)
++    log(f'stage {args.stage} 完成', f'步数 {trainer.state.step}；score={score}；耗时 {elapsed:.1f} s；'
++        f'critic 更新 {getattr(trainer, "critic_updates", 0)}，actor 更新 {getattr(trainer, "actor_updates", 0)}。')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/scripts/race_car/exp10_mpcc_mu_p0/why_exp09_safe.py b/scripts/race_car/exp10_mpcc_mu_p0/why_exp09_safe.py
+new file mode 100644
+index 0000000..cda997f
+--- /dev/null
++++ b/scripts/race_car/exp10_mpcc_mu_p0/why_exp09_safe.py
+@@ -0,0 +1,114 @@
++"""Why was exp09's mu safe up to 0.20 while dt=0.1/N=20 turns into a sieve above mu=0.080?
++
++Read-only: recomputes derived quantities from the two already-recorded mu scans. No solver,
++no environment, no training. Not a checklist item -- it answers a question the checklist's
++prescribed configuration raised.
++
++For every scanned mu it reports
++    lap time, completion / env violation
++    max |n| at STEP ENDS      <- what exp09 (and the environment) actually looks at
++    max |n| over SUB-STEPS    <- what the plant really did inside the 0.1 / 0.2 s step
++    max |a_lat|, steps above the 4 m/s^2 limit   <- the soft grip constraint
++    max predicted contour error                  <- what the MPC PLANNED to do
++"""
++from common import *
++import csv
++import argparse
++import casadi as ca
++from leap_c.examples.race_car.bicycle_model import define_a_long_a_lat_exprs, ALAT_MAX_DEFAULT
++
++_x = ca.SX.sym('x', 6)
++_al, _at = define_a_long_a_lat_exprs(_x, None)
++_accel = ca.Function('accel', [_x], [_al, _at])
++
++
++def load(folder: Path):
++    out = {}
++    for path in sorted(folder.glob('trajectory_mu*.csv')):
++        with path.open() as f:
++            out[round(float(path.stem[len('trajectory_mu'):]), 4)] = list(csv.DictReader(f))
++    return out
++
++
++def summarise(rows):
++    X = np.array([[float(r[f'next_x{i}']) for i in range(6)] for r in rows])
++    A = np.array([[float(v) for v in _accel(X[k])] for k in range(len(X))])
++    g = lambda k: np.array([float(r[k]) for r in rows])
++    return dict(
++        steps=len(rows),
++        max_abs_n_step_end=float(np.abs(X[:, 1]).max()),
++        max_abs_n_substep=float(g('max_abs_n_substep').max()),
++        nominal_violations=int(g('nominal_boundary_violation').sum()),
++        hard_exceeded_substep=bool(g('max_abs_n_substep').max() > HARD_N_MAX),
++        hard_exceeded_step_end=bool(np.abs(X[:, 1]).max() > HARD_N_MAX),
++        max_abs_a_lat=float(np.abs(A[:, 1]).max()),
++        steps_over_a_lat=int((np.abs(A[:, 1]) > ALAT_MAX_DEFAULT).sum()),
++        max_abs_a_long=float(np.abs(A[:, 0]).max()),
++        max_predicted_contour=float(g('max_contour_error').max()),
++        max_predicted_lag=float(g('max_lag_error').max()),
++        max_v_theta_saturation=float(g('v_theta_saturation_fraction').max()),
++        max_v=float(X[:, 3].max()),
++        solver_failures=int((g('status') != 0).sum()),
++    )
++
++
++def main():
++    p = argparse.ArgumentParser()
++    p.add_argument('--fine', default='baseline_dt010_n20_reward600')
++    p.add_argument('--coarse', default='ablation_dt020_n10')
++    p.add_argument('--out', default='analysis_why_exp09_safe')
++    args = p.parse_args()
++    out = OUTPUT / args.out
++    out.mkdir(exist_ok=True)
++
++    tables = {}
++    for tag, folder in [('dt010_n20', args.fine), ('dt020_n10', args.coarse)]:
++        results = {round(r['mu'], 4): r for r in json.loads((OUTPUT / folder / 'results.json').read_text())}
++        rows = []
++        for mu, traj in sorted(load(OUTPUT / folder).items()):
++            s = summarise(traj)
++            r = results.get(mu, {})
++            rows.append(dict(config=tag, mu=mu, lap_time_interp_s=r.get('lap_time_interp_s'),
++                             completion=r.get('completion'), env_violation=r.get('violation'),
++                             timeout=r.get('timeout'), acceptable=r.get('acceptable'),
++                             fallback_count=r.get('fallback_count'), **s))
++        tables[tag] = rows
++        save_csv(out / f'{tag}.csv', rows)
++
++    combined = tables['dt010_n20'] + tables['dt020_n10']
++    save_csv(out / 'combined.csv', combined)
++
++    header = (f"{'cfg':>10} {'mu':>6} {'lap':>7} {'done':>5} {'envV':>5} {'ok':>5} "
++              f"{'n@end':>7} {'n@sub':>7} {'hardEnd':>7} {'hardSub':>7} {'nom#':>4} "
++              f"{'a_lat':>6} {'>4#':>4} {'planN':>6} {'maxV':>5} {'sf':>3}")
++    for tag in ('dt020_n10', 'dt010_n20'):
++        print(f'\n===== {tag} =====')
++        print(header)
++        for r in tables[tag]:
++            lap = r['lap_time_interp_s']
++            print(f"{r['config']:>10} {r['mu']:6.3f} {(f'{lap:.3f}' if lap else '—'):>7} "
++                  f"{str(r['completion'])[:5]:>5} {str(r['env_violation'])[:5]:>5} "
++                  f"{str(r['acceptable'])[:5]:>5} "
++                  f"{r['max_abs_n_step_end']:7.4f} {r['max_abs_n_substep']:7.4f} "
++                  f"{str(r['hard_exceeded_step_end'])[:5]:>7} {str(r['hard_exceeded_substep'])[:5]:>7} "
++                  f"{r['nominal_violations']:4d} {r['max_abs_a_lat']:6.3f} {r['steps_over_a_lat']:4d} "
++                  f"{r['max_predicted_contour']:6.4f} {r['max_v']:5.2f} {r['solver_failures']:3d}")
++
++    # The two headline claims, computed rather than asserted.
++    verdict = {}
++    for tag in ('dt020_n10', 'dt010_n20'):
++        rows = tables[tag]
++        safe_by_a_lat = [r['mu'] for r in rows if r['steps_over_a_lat'] == 0 and r['completion']]
++        hidden = [r['mu'] for r in rows if r['hard_exceeded_substep'] and not r['env_violation']]
++        verdict[tag] = dict(
++            largest_mu_within_a_lat_limit=max(safe_by_a_lat) if safe_by_a_lat else None,
++            mu_with_hidden_hard_excursion=hidden,
++            n_mu_env_says_ok=sum(1 for r in rows if r['completion'] and not r['env_violation']),
++            n_mu_acceptable=sum(1 for r in rows if r['acceptable']),
++            max_v_theta_saturation=max(r['max_v_theta_saturation'] for r in rows))
++    save_json(out / 'verdict.json', verdict)
++    print('\n[verdict]', json.dumps(verdict, indent=2))
++
++
++if __name__ == '__main__':
++    main()
 diff --git a/scripts/race_car/plot_episode_stats.py b/scripts/race_car/plot_episode_stats.py
 new file mode 100644
 index 0000000..04bddbb
