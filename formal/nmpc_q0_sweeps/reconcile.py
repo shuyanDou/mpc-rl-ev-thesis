@@ -4,7 +4,10 @@ the development runs, before the formal sweeps.
 1. Numbers: fixed-Q[0] laps from the un-jittered start are compared with the development
    schedule sweep's fixed laps (external/leap-c/output/exp07_curvature_actor/
    exp07_e1_schedule_sweep_stage2.csv: same controller, plant, reward, start) and with the
-   first lap of the lap-constant SAC-FOP smoke run (Q[0] = 0.019553 -> 346 steps, score +28.84).
+   step-0 validation lap of the lap-constant SAC-FOP smoke run (a deterministic rollout at the
+   untrained greedy Q[0] = 0.02001298: 346 steps, score 32.3853). That run's first TRAINING
+   lap is not a reference: it was collected by the training loop, not by a fixed-Q[0] rollout,
+   and scored 28.84 against 31.06 here for the same (rounded) Q[0] and the same 346 steps.
    Those runs counted lap time as steps x dt; the formal lap time interpolates the finish
    line, so steps and score are compared, not the lap time.
 2. Solver resources: the same lap with the sweep's controller (1 batch-solver thread, 1
@@ -27,7 +30,8 @@ from formal.common.paths import LEAPC_ROOT, run_dir
 from formal.nmpc_q0_sweeps.sweep import EXPERIMENT
 
 E1_CSV = LEAPC_ROOT / "output" / "exp07_curvature_actor" / "exp07_e1_schedule_sweep_stage2.csv"
-EXP08_SMOKE = dict(q0=0.019553, steps=346, score=28.84)  # first training lap, 2026-08-03
+# output/exp08_lap_constant_q0/run5k_.../stage2/val_log.csv, step 0 (2026-08-03)
+EXP08_SMOKE = dict(q0=0.02001298, steps=346, score=32.38532818298865)
 
 
 def lap(controller, q0: float) -> tuple[dict, str]:
@@ -67,7 +71,7 @@ def main() -> None:
             old_steps, old_score = int(float(ref["steps"])), float(ref["score"])
             source = "schedule sweep (E1)"
         else:
-            old_steps, old_score, source = EXP08_SMOKE["steps"], EXP08_SMOKE["score"], "lap-constant smoke"
+            old_steps, old_score, source = EXP08_SMOKE["steps"], EXP08_SMOKE["score"], "lap-constant smoke, step-0 validation"
         same = rec["steps"] == old_steps and abs(rec["score"] - old_score) < 0.05 + 1e-9
         ok &= same
         rows.append(dict(q0=q0, source=source, steps=rec["steps"], old_steps=old_steps,
