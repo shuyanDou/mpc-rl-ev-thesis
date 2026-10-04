@@ -1,0 +1,17 @@
+# Pinned to the versions verified working in Shuyan's local .venv (2026-07-24).
+# torch is installed SEPARATELY in bootstrap.sh from the CPU wheel index
+# (the cloud VM is CPU-only; a CUDA torch would just waste ~2 GB of download).
+# acados_template and leap-c itself are installed as editable packages in bootstrap.sh.
+casadi==3.7.2
+gymnasium==1.1.1
+numpy==2.4.5
+scipy==1.15.2
+PyYAML==6.0.2
+tensordict==0.12.3
+tensorboard==2.20.0
+matplotlib==3.10.9
+moviepy==2.2.1
+pygame==2.6.1
+imageio==2.37.3
+imageio-ffmpeg==0.6.0
+tqdm==4.67.3

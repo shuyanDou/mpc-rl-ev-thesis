@@ -15,7 +15,7 @@ from tensordict import TensorDict
 
 from leap_c.torch.nn.scale import min_max_scaling
 
-ExtractorName = Literal["identity", "scaling", "hvac"]
+ExtractorName = Literal["identity", "scaling", "hvac", "race_car_actor"]
 
 
 class Extractor(nn.Module, ABC):
@@ -297,10 +297,60 @@ class HvacExtractor(Extractor):
         return self._output_size
 
 
+class RaceCarActorExtractor(Extractor):
+    """Min-max scaling, minus the two observation entries an ACTOR must not see (exp07).
+
+    The race-car observation is ``[s, n, alpha, v, D, delta]`` optionally followed by a
+    curvature preview ``kappa(s + d_i)``. This extractor keeps ``n, alpha, v`` and the
+    whole preview, and drops:
+
+    * ``D`` (index 4) and ``delta`` (index 5) -- the actuator states. The ACTION is their
+      time derivative, so feeding them to the actor closes a loop at controller frequency:
+      parameter -> MPC solve -> derD -> D -> actor input -> parameter. exp06 measured
+      exactly this: a partial-dependence sweep of the trained actor showed ``D`` alone
+      moving Q[0] across 92% of its box -- the strongest of all six inputs -- and the
+      emitted Q[0] oscillating 7 times per lap between the box floor and ceiling, which
+      cost 0.16 s and 40% of the score against simply holding the policy's own mean.
+    * ``s`` (index 0) -- arc length. On a fixed track ``s`` determines ``kappa``, so with
+      the preview present it carries no extra information, and it is the one input that
+      cannot transfer: a policy keyed on ``s`` has memorised a lookup table over THIS
+      track. Everything kept here (lateral error, heading error, speed, local geometry)
+      means the same thing on any track.
+
+    The CRITIC should NOT use this extractor -- see ``SacFopConfig.critic_extractor_name``.
+    A critic is an estimator, not a controller: it closes no loop, and the value of a
+    state genuinely depends on ``s`` (how much lap is left) and on ``D`` (how fast it can
+    accelerate next), so hiding them only adds variance.
+
+    Falls back to keeping ``n, alpha, v`` alone if the preview is disabled.
+    """
+
+    _DROP = (0, 4, 5)  # s, D, delta
+
+    def __init__(self, observation_space: gym.spaces.Box) -> None:
+        super().__init__(observation_space)
+        if len(observation_space.shape) != 1:  # type: ignore
+            raise ValueError("RaceCarActorExtractor only supports 1D observations.")
+        n = observation_space.shape[0]  # type: ignore
+        if n < 6:
+            raise ValueError(f"expected at least the 6 Frenet states, got {n}")
+        keep = [i for i in range(n) if i not in self._DROP]
+        self.register_buffer("keep_idx", torch.as_tensor(keep, dtype=torch.long))
+        self._output_size = len(keep)
+
+    def forward(self, x):
+        return min_max_scaling(x, self.observation_space)[..., self.keep_idx]  # type: ignore
+
+    @property
+    def output_size(self) -> int:
+        return self._output_size
+
+
 EXTRACTOR_REGISTRY: dict[ExtractorName, type[Extractor]] = {
     "identity": IdentityExtractor,
     "scaling": ScalingExtractor,
     "hvac": HvacExtractor,
+    "race_car_actor": RaceCarActorExtractor,
 }
 
 

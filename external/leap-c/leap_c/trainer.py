@@ -349,8 +349,15 @@ class Trainer(ABC, torch.nn.Module, Generic[TrainerConfigType, CtxType]):
         )
         parts_rollout, parts_policy = zip(*rollouts)
 
+        # ``episode_rollout`` copies every ``info["task"]`` entry in as a *per-step list*
+        # (rollout.py: ``rollout_stats.update(episode_stats)``), so these are ragged whenever
+        # the validation episodes have different lengths -- which they do as soon as the
+        # controller's warm start makes one episode depend on the last. Reduce each episode
+        # to its own mean first, then average across episodes; for scalar stats and for
+        # equal-length episodes this is exactly the previous value.
         stats_rollout = {
-            key: float(np.mean([p[key] for p in parts_rollout])) for key in parts_rollout[0]
+            key: float(np.mean([np.mean(p[key]) for p in parts_rollout]))
+            for key in parts_rollout[0]
         }
         self.report_stats("val", stats_rollout, with_smoothing=False)  # type:ignore
 

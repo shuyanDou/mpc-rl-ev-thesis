@@ -414,7 +414,16 @@ class Logger:
                     from csv import DictWriter
 
                     csv_file = open(csv_path, mode="a", newline="", buffering=1)
-                    csv_writer = DictWriter(csv_file, fieldnames=["timestamp"] + list(report_stats))
+                    # extrasaction="ignore": a group's CSV header is fixed from the first row,
+                    # but some groups (e.g. SAC "train") get extra keys later when an episode
+                    # boundary adds gymnasium RecordEpisodeStatistics fields (r/l/t). Drop those
+                    # extras instead of crashing; the per-episode truth is logged separately in
+                    # train_episode_log.csv.
+                    csv_writer = DictWriter(
+                        csv_file,
+                        fieldnames=["timestamp"] + list(report_stats),
+                        extrasaction="ignore",
+                    )
                     if csv_file.tell() == 0:
                         csv_writer.writeheader()
                     self._csv_files_and_writers[group] = (csv_file, csv_writer)

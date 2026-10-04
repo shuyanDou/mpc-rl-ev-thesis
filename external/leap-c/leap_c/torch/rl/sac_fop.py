@@ -31,9 +31,21 @@ class SacFopTrainerConfig(SacTrainerConfig):
 
     Attributes:
         actor: Configuration for the HierachicalMPCActor.
+        critic_extractor_name: Extractor for the critic. ``None`` (default) reuses
+            ``actor.extractor_name``, which is the historical behaviour.
+
+            Set it when the actor should see LESS than the critic. The two have different
+            jobs: the critic is an estimator, so extra inputs only ever reduce its
+            variance and it closes no loop; the actor is a controller, so an input that
+            its own action perturbs creates a feedback path. exp07 uses
+            ``actor.extractor_name="race_car_actor"`` (drops s, D, delta) with
+            ``critic_extractor_name="scaling"`` (keeps everything), because the critic
+            genuinely needs ``s`` to know how much lap is left and ``D`` to know how fast
+            the car can accelerate next.
     """
 
     actor: HierachicalMPCActorConfig = field(default_factory=HierachicalMPCActorConfig)
+    critic_extractor_name: ExtractorName | None = None
 
 
 class SacFopTrainer(Trainer[SacFopTrainerConfig, CtxType], Generic[CtxType]):
@@ -109,8 +121,14 @@ class SacFopTrainer(Trainer[SacFopTrainerConfig, CtxType], Generic[CtxType]):
         if extractor_cls is not None:
             cfg.actor.extractor_name = extractor_cls
 
-        # Get extractor class for critic
-        critic_extractor_cls = get_extractor_cls(cfg.actor.extractor_name)
+        # Get extractor class for critic -- independent of the actor's when configured,
+        # so the actor can be denied inputs (feedback-loop carriers, non-transferable
+        # ones) that the critic still benefits from. Defaults to the actor's extractor.
+        critic_extractor_cls = get_extractor_cls(
+            cfg.critic_extractor_name
+            if cfg.critic_extractor_name is not None
+            else cfg.actor.extractor_name
+        )
 
         args = (critic_extractor_cls, act_space, obs_space, cfg.critic_mlp, cfg.num_critics)
         self.q = SacCritic(*args).to(device, dtype)
@@ -161,6 +179,10 @@ class SacFopTrainer(Trainer[SacFopTrainerConfig, CtxType], Generic[CtxType]):
 
             if "episode" in info or "task" in info:
                 self.report_stats("train", info.get("episode", {}) | info.get("task", {}))
+
+            if "train_episode" in info:
+                # Skip smoothing so each episode shows up as a distinct CSV row.
+                self.report_stats("train_episode", info["train_episode"], with_smoothing=False)
 
             self.buffer.put(
                 (

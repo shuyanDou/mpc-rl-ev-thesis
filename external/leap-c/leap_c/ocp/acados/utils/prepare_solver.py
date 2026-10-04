@@ -1,3 +1,4 @@
+import weakref
 from itertools import product
 from typing import Any
 
@@ -13,8 +14,15 @@ from leap_c.ocp.acados.data import AcadosOcpSolverInput
 #    capsule in the context of the implicit function. Currently, this caching
 #    is slightly less optimal, as we might need to prepare a solver multiple
 #    times.
-_PREPARE_CACHE = {}
-_PREPARE_BACKWARD_CACHE = {}
+# Weak keys: a plain dict here holds every batch solver that has ever solved alive for the
+# life of the process, so building controllers in a loop leaks ~340 MB (256 acados OCP
+# solvers) per controller even after the controller itself is garbage-collected.
+_PREPARE_CACHE: "weakref.WeakKeyDictionary[AcadosOcpBatchSolver, tuple]" = (
+    weakref.WeakKeyDictionary()
+)
+_PREPARE_BACKWARD_CACHE: "weakref.WeakKeyDictionary[AcadosOcpBatchSolver, tuple]" = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def prepare_batch_solver(
