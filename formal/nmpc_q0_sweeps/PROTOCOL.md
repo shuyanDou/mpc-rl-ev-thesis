@@ -14,7 +14,7 @@ Written and committed before the formal runs. The code that implements every ite
 | Learnable parameter | Q[0], passed as sqrt(Q[0] N/T); box [0.01, 0.17]; leap-c default 0.10. Sweeps do not clip to the box |
 | Dynamics in the OCP | Frenet bicycle model, discrete RK4 with 3 substeps per stage (`integrate_erk4`) |
 | Constraints | u: derD in [-10, 10], derDelta in [-2, 2] (hard); a_long in [-4, 4] (soft), a_lat in [-4, 4], n in [-0.12, 0.12] (soft), D in [-1, 1], delta in [-0.40, 0.40]; soft-constraint weights zl = zu = 100, Zl = Zu = 1; loose soft box on n of +-12 |
-| NLP solver | SQP, at most 200 iterations, tol 1e-4 |
+| NLP solver | SQP, at most **50** iterations (leap-c and the acados example: 200), tol 1e-4 |
 | QP solver | PARTIAL_CONDENSING_HPIPM, `qp_solver_ric_alg = 1` |
 | Integrator type | DISCRETE (the RK4 above) |
 | Warm start | the previous step's solution (`ctx` threaded through the lap); the first solve starts from leap-c's zero initializer; a failed solve is retried once from the initializer |
@@ -25,9 +25,10 @@ Written and committed before the formal runs. The code that implements every ite
 | Reward | 120 per metre of progress (paid only while v > 0) - 186 per second + 30 on completion - 150 on leaving the track |
 | Floating point | every lap is deterministic; one OpenMP thread per process; all formal runs on the same VM type |
 
-These solver settings are those of the development runs that used this controller (the
-lap-constant and state-dependent SAC-FOP runs and the schedule sweeps). The fixed-Q[0] laps
-from the un-jittered start reproduce those runs: Q[0] = 0.10 gives score 100.72 (old 100.7),
+Apart from the iteration limit, these solver settings are those of the development runs that
+used this controller (the lap-constant and state-dependent SAC-FOP runs and the schedule
+sweeps). With leap-c's 200 iterations, the fixed-Q[0] laps from the un-jittered start
+reproduce those runs (`reconcile.py`, parts 1 and 2): Q[0] = 0.10 gives score 100.72 (old 100.7),
 Q[0] = 0.16 gives 6.38 s and 131.51 (old 6.38 s, 131.5), Q[0] = 0.0196 gives 6.92 s (old 6.92 s),
 Q[0] = 0.17 leaves the track after 2.40 s (old 2.40 s).
 
@@ -70,6 +71,12 @@ percentile 0.2, tol 1e-4; dynamics defect median 4e-3) but satisfies the inequal
 status-4 steps return a diverged iterate (residuals up to 1e19), whose first control is
 clipped to the input bounds by the plant. About 80 % of the computing time of a lap goes into
 the non-converged 11 % of the steps.
+The iteration limit is 50 because of these numbers (Shuyan, 2026-10-04): it cuts 0.6 % of the
+solves that would converge, makes the lap about 2.7 times cheaper, and makes a SAC-FOP update
+(batch 64) 2.7 times cheaper (4.9 s to 1.8 s on the laptop), while the share of batch samples
+whose solves both succeed drops from 80.4 % to 78.1 %. `reconcile.py` part 3 records how the
+reference laps change between 200 and 50 iterations.
+
 Each lap records the count of each status, and three rules are computed:
 
 | Rule | Definition |
@@ -129,7 +136,7 @@ show small differences in pass rate; that needs the larger start sets planned la
 
 ## Budget
 
-About 1750 laps at about 25 s of one core each (12 core-hours); run on the GCE VM
+About 1750 laps at about 10 s of one core each (5 core-hours); run on the GCE VM
 (t2d-standard-16), one process per sweep, one single-threaded worker per lap.
 
 ## Changes
@@ -138,3 +145,7 @@ About 1750 laps at about 25 s of one core each (12 core-hours); run on the GCE V
   validation / 30 test starts, 10 vehicles x 10 starts to 5 / 5 starts and 3 vehicles x 5
   starts. The first launch with the old sizes (commit 86e8afe) was stopped after about 10
   minutes; its partial output is kept on the VM as `*_30starts_stopped/` and is not analysed.
+- 2026-10-04, after the 5-start sweeps had finished with 200 iterations (commit 9e3b148) and
+  before their results were read: Shuyan set the SQP iteration limit to 50. Those runs are kept
+  as `*_maxiter200/` and are reported only as a comparison of the two limits; the formal
+  sweeps are the 50-iteration runs.

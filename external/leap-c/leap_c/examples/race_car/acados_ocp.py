@@ -220,6 +220,7 @@ def export_parametric_ocp(
     N_horizon: int = 50,
     T_horizon: float = 1.0,
     vehicle_params: dict[str, float] | None = None,
+    nlp_solver_max_iter: int = 200,
 ) -> AcadosOcp:
     """Build the parametric AcadosOcp for the Frenet-frame race-car problem."""
     ocp = AcadosOcp()
@@ -354,7 +355,7 @@ def export_parametric_ocp(
     ######## Solver options ########
     ocp.solver_options.integrator_type = "DISCRETE"
     ocp.solver_options.nlp_solver_type = "SQP"
-    ocp.solver_options.nlp_solver_max_iter = 200
+    ocp.solver_options.nlp_solver_max_iter = nlp_solver_max_iter
     ocp.solver_options.tol = 1e-4
     ocp.solver_options.qp_solver = "PARTIAL_CONDENSING_HPIPM"
     ocp.solver_options.qp_solver_ric_alg = 1

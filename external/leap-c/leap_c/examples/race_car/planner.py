@@ -59,6 +59,7 @@ class RaceCarPlannerConfig:
         n_batch_init: Initially supported batch size for the batch OCP solver.
         num_threads_batch_solver: Threads for the batch solver.
         dtype: Output tensor dtype. Uses PyTorch default if ``None``.
+        nlp_solver_max_iter: SQP iteration limit of the OCP solver (acados example: 200).
     """
 
     N_horizon: int = 50
@@ -71,6 +72,7 @@ class RaceCarPlannerConfig:
     n_batch_init: int | None = None
     num_threads_batch_solver: int | None = None
     dtype: torch.dtype | None = None
+    nlp_solver_max_iter: int = 200
 
 
 class RaceCarPlanner(AcadosPlanner[AcadosDiffMpcCtx]):
@@ -102,6 +104,7 @@ class RaceCarPlanner(AcadosPlanner[AcadosDiffMpcCtx]):
             name="race_car",
             N_horizon=self.cfg.N_horizon,
             T_horizon=self.cfg.T_horizon,
+            nlp_solver_max_iter=self.cfg.nlp_solver_max_iter,
         )
         diff_mpc = AcadosDiffMpcTorch(
             ocp,

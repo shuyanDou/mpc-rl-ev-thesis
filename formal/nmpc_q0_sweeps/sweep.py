@@ -250,6 +250,7 @@ def main() -> None:
     config = dict(
         sweep=a.sweep, workers=a.workers, q0_grid=list(grid), max_starts=a.max_starts,
         controller=nmpc.CONTROLLER, n_horizon=nmpc.N_HORIZON, t_horizon=nmpc.T_HORIZON,
+        nlp_solver_max_iter=nmpc.NLP_MAX_ITER,
         dt=nmpc.DT, max_steps=nmpc.MAX_STEPS, reward=asdict(nmpc.REWARD),
         init_jitter=list(nmpc.INIT_JITTER), start_seeds={k: list(v) for k, v in nmpc.START_SEEDS.items()},
         vehicles=[asdict(v) for v in nmpc.sampled_vehicles()], rule_select=nmpc.RULE_SELECT,

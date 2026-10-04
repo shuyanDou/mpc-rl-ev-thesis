@@ -29,6 +29,7 @@ python -m formal.nmpc_q0_sweeps.analyze --root output/formal/nmpc_q0_sweeps
 | `schedule` | about 720 | straight / corner schedules, two rounds on the validation starts, winner on the test starts |
 | `per_vehicle` | 495 | 33 values x 3 vehicles x 5 starts |
 
-A lap takes about 25 s of one core, so the whole set is about 12 core-hours, about 1 h on 16 cores.
+With the SQP limit of 50 a lap takes about 10 s of one core, so the whole set is about 5 core-hours,
+about 25 min on 16 cores. The 200-iteration runs of the same sweeps are kept as `*_maxiter200/`.
 The first launch with 30 / 30 starts and 10 vehicles was stopped after about 10 minutes
 (Shuyan reduced the sizes); its partial output is kept as `*_30starts_stopped/` on the VM.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the four Q[0] sweep runs as detached jobs that together use CORES single-threaded
 # workers. The split follows the number of laps per run, so the four finish at about the
-# same time (about 1 h on 16 cores).
+# same time (about 25 min on 16 cores).
 #
 #   bash formal/nmpc_q0_sweeps/launch_sweeps.sh 16
 #

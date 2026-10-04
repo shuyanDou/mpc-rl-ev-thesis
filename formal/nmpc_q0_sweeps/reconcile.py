@@ -13,6 +13,9 @@ the development runs, before the formal sweeps.
 2. Solver resources: the same lap with the sweep's controller (1 batch-solver thread, 1
    pre-allocated solver) and with leap-c's defaults (4 threads, 256 solvers, as in the
    development runs) must give a bitwise identical trajectory.
+Both checks use leap-c's 200 SQP iterations, the setting of the development runs. Then
+3. the same laps are run with the platform's NLP_MAX_ITER and reported next to the 200-iteration
+   laps, so the effect of the lower limit on these laps is on record (not a pass/fail check).
 
     ALLOW_DIRTY=1 python -m formal.nmpc_q0_sweeps.reconcile
 """
@@ -63,7 +66,7 @@ def main() -> None:
     torch.set_num_threads(1)
     old = {round(float(r["q_straight"]), 4): r for r in csv.DictReader(E1_CSV.open())
            if r["kind"] == "fixed" and float(r["q_straight"]) <= 0.17}
-    ctrl1 = nmpc.make_controller(1)
+    ctrl1 = nmpc.make_controller(1, nlp_solver_max_iter=200)
     rows, ok = [], True
     for q0, ref in [*((q, old[q]) for q in sorted(old)), (EXP08_SMOKE["q0"], None)]:
         rec, digest = lap(ctrl1, q0)
@@ -80,14 +83,26 @@ def main() -> None:
                          lap_time=rec["lap_time"], digest=digest, match=same))
         print(rows[-1], flush=True)
 
-    ctrl_default = nmpc.make_controller(None, None)
+    ctrl_default = nmpc.make_controller(None, None, nlp_solver_max_iter=200)
     _, d_default = lap(ctrl_default, 0.16)
     d1 = next(r["digest"] for r in rows if r["q0"] == 0.16)
     threads_identical = d1 == d_default
     print(f"sweep controller vs leap-c defaults at Q[0]=0.16: "
           f"{'bitwise identical' if threads_identical else 'DIFFERENT'}")
-    (out / "reconcile.json").write_text(json.dumps(dict(laps=rows, threads_identical=threads_identical),
-                                                   indent=2) + "\n")
+    ctrl_platform = nmpc.make_controller()
+    low = []
+    for r in rows:
+        rec, digest = lap(ctrl_platform, r["q0"])
+        low.append(dict(q0=r["q0"], steps=rec["steps"], score=round(rec["score"], 4),
+                        lap_time=rec["lap_time"], completed=rec["completed"],
+                        violation=rec["violation"], n_status_nonzero=rec["n_status_nonzero"],
+                        steps_200=r["steps"], score_200=r["score"], lap_time_200=r["lap_time"],
+                        identical_to_200=digest == r["digest"]))
+        print(f"max_iter {nmpc.NLP_MAX_ITER}:", low[-1], flush=True)
+    (out / "reconcile.json").write_text(json.dumps(
+        dict(laps=rows, threads_identical=threads_identical,
+             platform_max_iter=nmpc.NLP_MAX_ITER, laps_platform_max_iter=low),
+        indent=2, default=float) + "\n")
     manifest.finish(out, record, "finished", all_match=bool(ok), threads_identical=threads_identical)
     print("all laps match the development runs" if ok else "MISMATCH, see reconcile.json")
 

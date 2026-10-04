@@ -5,11 +5,11 @@ Every formal NMPC experiment (the Q[0] sweeps now, the two SAC-FOP learners late
 this module, so a lap means the same thing in all of them. The settings are written out in
 formal/nmpc_q0_sweeps/PROTOCOL.md; a change here is a change of protocol.
 
-Controller: leap-c's Frenet NMPC `race_car_q0` (acados_ocp.py, param_interface "q0_only"),
-unchanged: N = 50, T = 1.0 s, Gauss-Newton Hessian (NONLINEAR_LS), SQP with at most 200
-iterations, tol 1e-4, PARTIAL_CONDENSING_HPIPM. Only Q[0], the weight on the arc-length error,
-is set from outside; it is passed as sqrt(Q[0] * N / T) because that is the parameter the OCP
-carries. The value is not clipped to the learnable box [0.01, 0.17], so sweeps can look above it.
+Controller: leap-c's Frenet NMPC `race_car_q0` (acados_ocp.py, param_interface "q0_only"):
+N = 50, T = 1.0 s, Gauss-Newton Hessian (NONLINEAR_LS), SQP with tol 1e-4,
+PARTIAL_CONDENSING_HPIPM, and at most NLP_MAX_ITER = 50 SQP iterations instead of leap-c's 200.
+Only Q[0], the weight on the arc-length error, is set from outside; it is passed as
+sqrt(Q[0] * N / T) because that is the parameter the OCP carries. The value is not clipped to the learnable box [0.01, 0.17], so sweeps can look above it.
 
 Plant: RaceCarEnv with the MPC's own bicycle model (curriculum stage 2), dt = 0.02 s,
 at most 1000 steps (20 s). Vehicles other than the nominal one scale Cm1, Cr0 and Cr2.
@@ -34,6 +34,12 @@ UNSCALE = N_HORIZON / T_HORIZON  # Q[0] = q_diag_sqrt_0**2 / UNSCALE (acados_ocp
 DT = 0.02
 MAX_STEPS = 1000  # 20 s; a lap that has not finished by then is a timeout
 N_LIMIT = 0.17  # env truncates at |n| > n_max + n_violation_margin = 0.12 + 0.05
+
+# SQP iteration limit, set by Shuyan on 2026-10-04 (leap-c / acados example: 200). A converged
+# solve needs 7 iterations (median; 99 % within 37), while about 11 % of the steps never
+# converge and used to burn 2 x 200 iterations (warm start, then leap-c's cold retry), about
+# 80 % of the computing time of a lap.
+NLP_MAX_ITER = 50
 
 Q0_BOX = (0.01, 0.17)  # the learnable box of race_car_q0
 Q0_DEFAULT = 0.10  # the leap-c / acados example value
@@ -102,7 +108,8 @@ def q0_to_param(q0: float) -> float:
     return float(np.sqrt(q0 * UNSCALE))
 
 
-def make_controller(num_threads_batch_solver: int | None = 1, n_batch_init: int | None = 1):
+def make_controller(num_threads_batch_solver: int | None = 1, n_batch_init: int | None = 1,
+                    nlp_solver_max_iter: int = NLP_MAX_ITER):
     """race_car_q0 with leap-c's default solver settings; code in a private temp dir.
 
     A sweep solves one OCP at a time, so it needs one solver and one thread (leap-c's defaults,
@@ -111,7 +118,7 @@ def make_controller(num_threads_batch_solver: int | None = 1, n_batch_init: int 
     """
     from leap_c.examples import create_controller
 
-    kwargs = {}
+    kwargs = {"nlp_solver_max_iter": nlp_solver_max_iter}
     if num_threads_batch_solver is not None:
         kwargs["num_threads_batch_solver"] = num_threads_batch_solver
     if n_batch_init is not None:
