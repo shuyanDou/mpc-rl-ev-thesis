@@ -15,6 +15,7 @@ unchanged, and are not rerun.
 | `fixed_mu_sweep/` | Lap time and pass rate over the full fixed-μ range, and the best constant μ per car | no | tbd | planned |
 | `hand_schedule/` | Hand-made "high μ on straights, low μ in corners" reference | no | tbd | planned |
 | `critic_direction/` | Does the critic point μ in the direction that real rollouts say is better | yes | tbd | planned |
+| `mpcc_nominal_training/` | SAC-FOP on the MPCC progress weight, nominal car: main method (state actor, fixed alpha, pair loss) and four one-change variants (no pair loss, alpha 0, automatic alpha, one mu per lap), seeds 0 and 1 | yes | tbd | written, reconciled (36/36 development sweep laps bitwise identical), running on GCE |
 | `sac_fop_attribution/` | SAC-FOP on the race car and the controls that tell state adaptation from a better constant | yes | tbd | planned |
 | `robustness/` | Train / validation / test cars, unseen-car pass rate and lap-time loss | yes | tbd | planned |
 

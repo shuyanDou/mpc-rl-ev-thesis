@@ -1,0 +1,41 @@
+{
+  "schema": "exp13_task1_combined_pairs_v1",
+  "rules": {
+    "legacy_smooth_holdout_h": 0.01,
+    "legacy_cliff": "adjacent-only",
+    "identifiers": "namespaced by source dataset"
+  },
+  "split_overlap": [],
+  "smooth_train": {
+    "records": 869,
+    "source_states": 286,
+    "source_episodes": 20,
+    "positive": 759,
+    "negative": 110,
+    "sha256": "1dcb4820f9e77390db0087db6523b9b5fe6a7d5be56df5188462f441f30f60eb"
+  },
+  "smooth_holdout": {
+    "records": 200,
+    "source_states": 86,
+    "source_episodes": 9,
+    "positive": 165,
+    "negative": 35,
+    "sha256": "280952d600b71926df5f46a50ccfa8f32f06f384b77a81a93812cfd2b84acc29"
+  },
+  "cliff_train": {
+    "records": 76,
+    "source_states": 54,
+    "source_episodes": 17,
+    "positive": 41,
+    "negative": 35,
+    "sha256": "8c734f2fb040764ff18e7a4460ea03afd25668f39b4fc50126fe16b43119e45e"
+  },
+  "cliff_holdout": {
+    "records": 31,
+    "source_states": 23,
+    "source_episodes": 9,
+    "positive": 14,
+    "negative": 17,
+    "sha256": "31c42d0ab8a7169cb0104778c30fb4a9875137d964d0065504a1cc9675a59eeb"
+  }
+}
