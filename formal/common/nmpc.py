@@ -48,17 +48,20 @@ REWARD = RaceCarRewardConfig(
 # Starts: the car stands 2 m before the start line, as in leap-c, with (n, alpha) drawn
 # uniformly within these half-widths; s stays at -2 m. Same jitter as the MPCC platform.
 INIT_JITTER = (0.0, 0.02, 0.05)
+# Sizes set by Shuyan on 2026-10-04 (were 30 / 30 / 10 starts and 10 vehicles): a pass rate
+# on 5 starts cannot separate 100 % from about 60 %, so the experiments that need many
+# starts, vehicles or seeds come later.
 START_SEEDS = {
-    "val": tuple(range(1000, 1030)),  # 30 starts, used only to select
-    "test": tuple(range(2000, 2030)),  # 30 starts, used only to report
-    "vehicle": tuple(range(3000, 3010)),  # 10 starts per vehicle of the per-vehicle sweep
+    "val": tuple(range(1000, 1005)),  # 5 starts, used only to select
+    "test": tuple(range(2000, 2005)),  # 5 starts, used only to report
+    "vehicle": tuple(range(3000, 3005)),  # 5 starts per vehicle of the per-vehicle sweep
 }
 NOMINAL_START = "nominal"  # the un-jittered leap-c start, kept as a reference to old runs
 
 # Vehicles of the per-vehicle sweep: Cm1, Cr0, Cr2 each scaled by U[0.90, 1.10], drawn once.
 VEHICLE_SEED = 20261004
 VEHICLE_SCALE_RANGE = (0.90, 1.10)
-N_VEHICLES = 10
+N_VEHICLES = 3  # the first 3 of the same draw as the earlier 10-vehicle fleet
 
 # The track's curvature is 0 on straights and +-4 in corners; anything below this is straight.
 STRAIGHT_KAPPA = 0.5

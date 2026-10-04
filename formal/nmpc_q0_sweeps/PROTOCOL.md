@@ -36,26 +36,19 @@ Q[0] = 0.17 leaves the track after 2.40 s (old 2.40 s).
 - Start = the leap-c start [s, n, alpha] = [-2, 0, 0], v = 0, with n and alpha drawn from
   U[-0.02, 0.02] m and U[-0.05, 0.05] rad (s is not jittered; same jitter as the MPCC
   platform), using the environment's own generator seeded with the start seed.
-- Validation starts: seeds 1000-1029. Used only to select.
-- Test starts: seeds 2000-2029. Used only to report.
-- Vehicle starts: seeds 3000-3009, the same 10 starts on every vehicle.
+- Validation starts: seeds 1000-1004 (5). Used only to select.
+- Test starts: seeds 2000-2004 (5). Used only to report.
+- Vehicle starts: seeds 3000-3004, the same 5 starts on every vehicle.
 - The un-jittered start is run for every fixed Q[0] as a link to the old single-start numbers.
   It is not part of selection or reporting.
 - Vehicles of the per-vehicle sweep: Cm1, Cr0, Cr2 each scaled by U[0.90, 1.10], drawn once
-  with seed 20261004:
+  with seed 20261004 (the first 3 of this draw are used):
 
   | car | Cm1 | Cr0 | Cr2 |
   |---|---|---|---|
   | car00 | 0.9098 | 0.9813 | 1.0246 |
   | car01 | 1.0866 | 0.9174 | 1.0901 |
   | car02 | 0.9512 | 1.0913 | 1.0957 |
-  | car03 | 1.0850 | 0.9016 | 0.9175 |
-  | car04 | 0.9904 | 0.9465 | 0.9094 |
-  | car05 | 1.0676 | 1.0775 | 0.9212 |
-  | car06 | 0.9175 | 1.0784 | 1.0450 |
-  | car07 | 1.0513 | 1.0141 | 0.9840 |
-  | car08 | 0.9301 | 1.0303 | 1.0533 |
-  | car09 | 1.0592 | 1.0481 | 1.0743 |
 
   The range matches the largest test perturbation (+-10 %) of the MPCC protocol.
 
@@ -69,6 +62,14 @@ backwards (no step with v < 0), and finishes within 20 s.
 contains non-converged solves: about 10 % of the steps stop at the 200-iteration limit
 (acados status 2) and a few end in a QP failure (status 4), at every Q[0] including the leap-c
 default, and the laps still complete normally. The strict clause therefore rejects every lap.
+Measured on 4 laps (1294 steps): a converged solve needs 7 SQP iterations (median; 95 % within
+18, 99 % within 37, at most 143). A status-2 step failed twice, warm-started and again from
+leap-c's cold-start retry, i.e. 400 iterations and about 0.6 s, against 19 ms for a converged
+step; its returned iterate is far from converged (stationarity residual median 2e-2, 90th
+percentile 0.2, tol 1e-4; dynamics defect median 4e-3) but satisfies the inequalities. The
+status-4 steps return a diverged iterate (residuals up to 1e19), whose first control is
+clipped to the input bounds by the plant. About 80 % of the computing time of a lap goes into
+the non-converged 11 % of the steps.
 Each lap records the count of each status, and three rules are computed:
 
 | Rule | Definition |
@@ -92,7 +93,7 @@ the lower mean lap time over the passing laps; ties go to the smaller mean Q[0].
 ## The three sweeps
 
 **Fixed Q[0] (run `fixed`).** Q[0] = 0.010, 0.015, ..., 0.170 (33 values), nominal vehicle,
-on the 30 validation starts, the 30 test starts and the un-jittered start. The validation
+on the 5 validation starts, the 5 test starts and the un-jittered start. The validation
 constant is selected on the validation starts and reported on the test starts. The constant
 frontier (no other constant has a higher pass rate and a lower mean lap time) is reported on
 the test starts.
@@ -113,19 +114,27 @@ switch is a single step, no rate limit.
    the same test starts.
 
 **Per-vehicle constant (run `per_vehicle`).** The 33 values of the fixed sweep on each of the
-10 vehicles, 10 starts each. Per vehicle: the best constant chosen on all 10 starts (an
-optimistic ceiling) and, out of sample, chosen on starts 3000-3004 and reported on
-3005-3009. Each is compared with the validation constant of the fixed sweep on the same
+3 vehicles, 5 starts each. Per vehicle: the best constant chosen on all 5 starts (an
+optimistic ceiling) and, out of sample, chosen on starts 3000-3001 and reported on
+3002-3004. Each is compared with the validation constant of the fixed sweep on the same
 vehicle and starts.
 
 ## Statistics
 
 Pass rates with Wilson 95 % intervals. Lap-time comparisons are paired by start (and
 vehicle), over the starts where both policies pass, with a bootstrap 95 % interval of the
-mean difference (10 000 resamples, seed 0). The unit is the start; 30 starts are not
-treated as more than 30 independent samples.
+mean difference (10 000 resamples, seed 0). The unit is the start. With 5 starts a pass rate
+of 5/5 has the Wilson interval 0.57-1.00, so these sweeps locate the landscape and cannot
+show small differences in pass rate; that needs the larger start sets planned later.
 
 ## Budget
 
-About 11 000 laps at about 25 s of one core each; run on the GCE VM (t2d-standard-16), one
-process per sweep, one single-threaded worker per lap.
+About 1750 laps at about 25 s of one core each (12 core-hours); run on the GCE VM
+(t2d-standard-16), one process per sweep, one single-threaded worker per lap.
+
+## Changes
+
+- 2026-10-04, before any formal result was read: Shuyan reduced the sizes from 30
+  validation / 30 test starts, 10 vehicles x 10 starts to 5 / 5 starts and 3 vehicles x 5
+  starts. The first launch with the old sizes (commit 86e8afe) was stopped after about 10
+  minutes; its partial output is kept on the VM as `*_30starts_stopped/` and is not analysed.

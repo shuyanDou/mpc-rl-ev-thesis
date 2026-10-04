@@ -3,13 +3,13 @@ per-vehicle constant can gain, without any learning.
 
 Three sweeps, one run each (PROTOCOL.md has the full definitions):
 
-  fixed        every Q[0] on the grid as a constant, nominal vehicle, on the 30 validation
-               starts, the 30 test starts and the un-jittered leap-c start.
+  fixed        every Q[0] on the grid as a constant, nominal vehicle, on the 5 validation
+               starts, the 5 test starts and the un-jittered leap-c start.
   schedule     Q[0] = q_straight on straights and q_corner in corners. Selected on the
                validation starts in two rounds (a coarse grid at lead 0.2 m, then a fine
                neighbourhood of the winner at three leads), the winner reported on the test
                starts.
-  per_vehicle  every Q[0] on the grid on each of 10 sampled vehicles, 10 starts each.
+  per_vehicle  every Q[0] on the grid on each of 3 sampled vehicles, 5 starts each.
 
 Every lap is deterministic (one thread per solve), so the order and the number of workers do
 not change any number. Laps are appended to laps.csv as they finish.
