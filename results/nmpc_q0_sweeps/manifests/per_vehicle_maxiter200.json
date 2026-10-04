@@ -1,0 +1,172 @@
+{
+  "experiment": "nmpc_q0_sweeps",
+  "run_dir": "/home/shuyan/thesis/output/formal/nmpc_q0_sweeps/per_vehicle",
+  "seed": null,
+  "started_at": "2026-10-04T20:10:11+00:00",
+  "command": [
+    "/home/shuyan/thesis/.venv/bin/python",
+    "/home/shuyan/thesis/formal/nmpc_q0_sweeps/sweep.py",
+    "--run-name",
+    "per_vehicle",
+    "--workers",
+    "5",
+    "--sweep",
+    "per_vehicle"
+  ],
+  "cwd": "/home/shuyan/thesis",
+  "code": {
+    "source": "gce_code_version.txt",
+    "dirty": false,
+    "stamp": "pushed_at: 2026-10-04T22:10:00+02:00\nthesis HEAD: 9e3b14830f56156f3c652f7894b1d360882c0a6e\nthesis uncommitted changes (git status --short):\n D PLAN_2026-08-23_reframe.md\n D PLAN_2026-09-03_diagnostic.md\n ? external/acados\n?? exp13.md\n?? gce/CHEATSHEET.md\n?? gce/README.md\n?? gce/pull_results.sh\n?? gce/push_code.sh\n?? gce/push_inputs.sh\n?? gce/requirements-vm.txt\n?? gce/smoke_test.sh\n?? gce/stop_when_idle.sh\n?? gce/vm.conf\n?? gce/vm_setup.sh\n"
+  },
+  "acados_commit": "e0759960cae76e4f2e8177cf2866a6ab088f4e86",
+  "packages": {
+    "torch": "2.6.0+cpu",
+    "numpy": "2.4.5",
+    "scipy": "1.15.2",
+    "casadi": "3.7.2",
+    "gymnasium": "1.1.1",
+    "acados_template": "0.5.1",
+    "leap-c": "2025.0.0"
+  },
+  "python": "3.11.15",
+  "host": "thesis-vm.europe-north1-a.c.thesis-510422.internal",
+  "cpu_count": 16,
+  "omp_num_threads": "1",
+  "config": {
+    "sweep": "per_vehicle",
+    "workers": 5,
+    "q0_grid": [
+      0.01,
+      0.015,
+      0.02,
+      0.025,
+      0.03,
+      0.035,
+      0.04,
+      0.045,
+      0.05,
+      0.055,
+      0.06,
+      0.065,
+      0.07,
+      0.075,
+      0.08,
+      0.085,
+      0.09,
+      0.095,
+      0.1,
+      0.105,
+      0.11,
+      0.115,
+      0.12,
+      0.125,
+      0.13,
+      0.135,
+      0.14,
+      0.145,
+      0.15,
+      0.155,
+      0.16,
+      0.165,
+      0.17
+    ],
+    "max_starts": null,
+    "controller": "race_car_q0",
+    "n_horizon": 50,
+    "t_horizon": 1.0,
+    "dt": 0.02,
+    "max_steps": 1000,
+    "reward": {
+      "w_progress": 120.0,
+      "w_time": 186.0,
+      "w_bonus": 30.0,
+      "w_violation": 150.0,
+      "w_lateral": 0.0,
+      "w_slip": 0.0,
+      "progress_forward_only": true
+    },
+    "init_jitter": [
+      0.0,
+      0.02,
+      0.05
+    ],
+    "start_seeds": {
+      "val": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004
+      ],
+      "test": [
+        2000,
+        2001,
+        2002,
+        2003,
+        2004
+      ],
+      "vehicle": [
+        3000,
+        3001,
+        3002,
+        3003,
+        3004
+      ]
+    },
+    "vehicles": [
+      {
+        "vehicle_id": "car00",
+        "cm1": 0.909807,
+        "cr0": 0.981272,
+        "cr2": 1.024592
+      },
+      {
+        "vehicle_id": "car01",
+        "cm1": 1.086593,
+        "cr0": 0.91745,
+        "cr2": 1.09012
+      },
+      {
+        "vehicle_id": "car02",
+        "cm1": 0.951183,
+        "cr0": 1.091276,
+        "cr2": 1.095662
+      }
+    ],
+    "rule_select": "pass_track",
+    "schedule": {
+      "coarse": [
+        0.01,
+        0.03,
+        0.05,
+        0.07,
+        0.09,
+        0.11,
+        0.13,
+        0.15,
+        0.17
+      ],
+      "lead0": 0.2,
+      "fine_step": 0.01,
+      "fine_half": 2,
+      "leads": [
+        0.0,
+        0.2,
+        0.4
+      ],
+      "straight_kappa": 0.5
+    }
+  },
+  "status": "finished",
+  "finished_at": "2026-10-04T20:54:37+00:00",
+  "wall_time_s": 2665.8,
+  "results": {
+    "selected_per_vehicle": {
+      "car00": "const_0.1550",
+      "car01": "const_0.1550",
+      "car02": "const_0.1650"
+    },
+    "laps": 495
+  }
+}

@@ -194,7 +194,8 @@ def analyse_fixed(fixed: list[dict], above: list[dict], md: list[str], js: dict,
 
     js["fixed"] = dict(table=table, selected={f"{r}|{g}": val[k][0]["q0"] for (r, g), k in sel.items()},
                        test_frontier=[dict(q0=q, pass_rate=r, mean_lap=t) for r, t, q in front])
-    _plot_fixed(table, out / "fixed_q0.png")
+    q_val = val[sel[(nmpc.RULE_SELECT, "box")]][0]["q0"]
+    _plot_fixed(table, q_val, out / "fixed_q0")
     return {r: test[sel[(r, "box")]] for r in nmpc.RULES}, sel, val, test
 
 
@@ -308,7 +309,8 @@ def _axes_style(ax):
     ax.set_axisbelow(True)
 
 
-def _plot_fixed(table: list[dict], path: Path):
+def _plot_fixed(table: list[dict], q_val: float, path: Path):
+    """Pass rate and mean lap time against Q[0]; saved as path.png and path.pdf."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -321,14 +323,16 @@ def _plot_fixed(table: list[dict], path: Path):
             y = np.array([t[split][field] for t in table])
             ax.plot(q, y, "-o", color=color, lw=2, ms=4, label=f"{split} starts")
         ax.axvline(nmpc.Q0_BOX[1], color=MUTED, lw=1, ls="--")
+        ax.axvline(q_val, color=AQUA, lw=1.5, ls=":")
         ax.set_ylabel(ylabel, color=INK, fontsize=9)
         _axes_style(ax)
     a1.legend(frameon=False, fontsize=8)
-    a1.set_title("Fixed Q[0], nominal vehicle (dashed: top of the learnable box)",
-                 fontsize=10, color=INK, loc="left")
+    a1.set_title(f"Fixed Q[0], nominal vehicle (dashed: top of the learnable box; "
+                 f"dotted: validation constant {q_val:.3f})", fontsize=9, color=INK, loc="left")
     a2.set_xlabel("Q[0]", color=INK, fontsize=9)
     fig.tight_layout()
-    fig.savefig(path, dpi=150)
+    fig.savefig(path.with_suffix(".png"), dpi=150)
+    fig.savefig(path.with_suffix(".pdf"))
     plt.close(fig)
 
 
