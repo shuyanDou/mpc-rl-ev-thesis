@@ -64,7 +64,7 @@ def main() -> None:
     for q0, ref in [*((q, old[q]) for q in sorted(old)), (EXP08_SMOKE["q0"], None)]:
         rec, digest = lap(ctrl1, q0)
         if ref is not None:
-            old_steps, old_score = int(ref["steps"]), float(ref["score"])
+            old_steps, old_score = int(float(ref["steps"])), float(ref["score"])
             source = "schedule sweep (E1)"
         else:
             old_steps, old_score, source = EXP08_SMOKE["steps"], EXP08_SMOKE["score"], "lap-constant smoke"
