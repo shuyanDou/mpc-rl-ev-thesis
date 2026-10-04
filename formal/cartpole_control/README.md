@@ -22,8 +22,17 @@ bash formal/cartpole_control/launch_seeds.sh 0 1 2 3 4    # about 2.5 h per seed
 | Check | Result |
 |---|---|
 | Config, 52 fields vs `run_sac_fop.py` | identical (ckpt_modus excepted on purpose) |
-| Validation score at step 0 | 0.8373414278030396 in both, bitwise |
-| Validation score at step 10 000 | pending (`python -m formal.cartpole_control.reconcile`) |
+| Validation scores at steps 0 and 10 000, OpenMP threads unset (as in July) | 0.8373414278030396 and 9.41877555847168 in both, bitwise |
+| Same, one OpenMP thread (the formal setting) | 0.8373443 and 9.6518383: step 0 differs by 3e-6, step 10 000 by 0.23 |
+
+Both reconcile runs used commit `3057174` (outputs `output/formal/cartpole_control/
+reconcile_july_seed0_ompdefault/` and `reconcile_july_seed0/`). So the formal script and the
+leap-c edits made since July leave cartpole unchanged. The thread count alone changes the
+floating-point rounding, and training turns a 3e-6 difference into a different learning
+curve within 10 000 steps. Hence the rule that all compared runs use the same machine type
+and one thread per job, and the July run is a reference for the level reached (about 19.5),
+not for exact numbers. 10 000 steps took 810 s with one thread and 802 s unset, so more
+threads do not speed up a single cartpole run on the laptop.
 
 **Expected result.** The July run reached a validation score of about 19.5 (out of 20) from
 step 90 000 on, with all 20 validation episodes succeeding at most validations. The formal

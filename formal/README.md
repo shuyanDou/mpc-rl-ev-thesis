@@ -9,7 +9,7 @@ unchanged, and are not rerun.
 
 | Folder | What it shows | Needs training | Thesis section | Status |
 |---|---|---|---|---|
-| `cartpole_control/` | Positive control: SAC-FOP learns a state-dependent MPC reference on cartpole, 5 seeds | yes | tbd | ported, reconciled at step 0 |
+| `cartpole_control/` | Positive control: SAC-FOP learns a state-dependent MPC reference on cartpole, 5 seeds | yes | tbd | ported, reconciled (bitwise to step 10 000) |
 | `mpc_sensitivity/` | Finite-difference check of the MPC's du/dμ against the analytic sensitivity | no | tbd | planned |
 | `fixed_mu_sweep/` | Lap time and pass rate over the full fixed-μ range, and the best constant μ per car | no | tbd | planned |
 | `hand_schedule/` | Hand-made "high μ on straights, low μ in corners" reference | no | tbd | planned |
