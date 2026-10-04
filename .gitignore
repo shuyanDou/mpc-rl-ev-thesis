@@ -43,3 +43,9 @@ output/
 
 # Downloaded tutorial bundles
 *.tar.gz
+
+# results pulled back from the GCE VM (gce/pull_results.sh)
+gce_results/
+
+# editor/patch backups of older file versions (copies kept in ~/thesis_backups)
+*.orig
