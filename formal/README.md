@@ -11,6 +11,7 @@ unchanged, and are not rerun.
 |---|---|---|---|---|
 | `cartpole_control/` | Positive control: SAC-FOP learns a state-dependent MPC reference on cartpole, 5 seeds | yes | tbd | ported, reconciled (bitwise to step 10 000) |
 | `mpc_sensitivity/` | Finite-difference check of the MPC's du/dμ against the analytic sensitivity | no | tbd | planned |
+| `nmpc_q0_sweeps/` | Tracking NMPC: fixed Q[0] over the box (validation / test starts), straight/corner schedule oracle, per-vehicle constant | no | tbd | written, smoke-tested |
 | `fixed_mu_sweep/` | Lap time and pass rate over the full fixed-μ range, and the best constant μ per car | no | tbd | planned |
 | `hand_schedule/` | Hand-made "high μ on straights, low μ in corners" reference | no | tbd | planned |
 | `critic_direction/` | Does the critic point μ in the direction that real rollouts say is better | yes | tbd | planned |
