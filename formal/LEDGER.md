@@ -14,8 +14,8 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 |---|---|---|---|---|
 | 1 | CartPole 正对照 / CartPole positive control | `formal/cartpole_control/` | seeds 0、1 跑完，未分析 / seeds 0 and 1 finished, not analysed | Results §6.1 `sec:r_control` (placeholders) |
 | 2 | 跟踪 NMPC 的 Q[0] 扫描 / Q[0] sweeps on the tracking NMPC | `formal/nmpc_q0_sweeps/` | 完成并已分析 / finished and analysed | Results §6.2.1 `sec:r_prize_nmpc` |
-| 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | seed 0 五个配置跑完并取回，未分析；seed 1 运行中 / seed 0 of all five configurations finished and pulled, not analysed; seed 1 running | tbd |
-| 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | 准备中 / being prepared | — (reference run) |
+| 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
+| 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 运行中（thesis-vm3，2026-10-05 17:31 UTC 起，预计约 5 天）/ seed 0 running (thesis-vm3, from 2026-10-05 17:31 UTC, about 5 days expected) | — (reference run) |
 
 ---
 
@@ -314,11 +314,9 @@ a gain comes from a state-dependent μ or only from a better constant. One main 
 variants that each change one thing: no pair supervision, no entropy term, automatic
 temperature, and a global actor that uses one μ per lap.
 
-**状态 Status (2026-10-05 10:20 UTC).** 五个配置的 seed 0 都已跑完 100 000 步，并已取回本地；五个
-seed 1 运行在 GCE 上进行中。目前只有 5 个验证起点上的结果。60 个名义测试起点上的评估、测试车辆上的
-评估、常数 μ 扫描（最佳常数对照）都还没跑，所以下面的数字还不能和常数 μ 比较。/ Seed 0 of all five
-configurations has finished 100 000 steps and is pulled to the laptop; the five seed-1 runs are
-running on GCE. Only the 5 validation starts have been driven so far. The evaluation on the 60
+**状态 Status (2026-10-05 17:20 UTC).** 五个配置的 seed 0 和 seed 1 都已跑完 100 000 步，并已取回本地，两台虚拟机已关机。目前只有 5 个验证起点上的结果。60 个名义测试起点上的评估、测试车辆上的
+评估、常数 μ 扫描（最佳常数对照）都还没跑，所以下面的数字还不能和常数 μ 比较。/ Seeds 0 and 1 of all five
+configurations have finished 100 000 steps and are pulled to the laptop; both VMs are stopped. Only the 5 validation starts have been driven so far. The evaluation on the 60
 nominal test starts, on the test vehicles and the fixed-μ sweep (the best-constant reference)
 have not been run, so the numbers below cannot yet be compared with a constant μ.
 
@@ -431,11 +429,11 @@ Both machines run `gce-autostop` and shut down 20 minutes after their last job.
 | `state_alpha0_seed0` | **formal** | thesis-vm2 8 cores | `f59a0ed` | 8 | 100 000 | 2026-10-04 23:54 | 19 781 s (5.49 h, 0.198 s/step) | finished 05:24 |
 | `state_auto_alpha_seed0` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-04 23:49 | 29 496 s (8.19 h, 0.295 s/step) | finished 08:01 |
 | `global_mu_per_lap_seed0` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-04 23:49 | 31 265 s (8.68 h, 0.313 s/step) | finished 08:30 |
-| `state_fixed_alpha_no_pair_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 06:37 | 24 349 s (6.76 h, 0.243 s/step) | finished 13:22 (on the VM, not pulled yet) |
-| `state_fixed_alpha_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 07:35 | — | running (93 000 at 14:42; ~0.25 s/step, ETA ~15:50) |
-| `state_auto_alpha_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 08:02 | — | running (81 000 at 14:42; ~0.29 s/step, ETA ~16:10) |
-| `global_mu_per_lap_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 08:31 | — | running (70 500 at 14:42; ~0.32 s/step, ETA ~17:15) |
-| `state_alpha0_seed1` | **formal** | thesis-vm2 8 cores | `f59a0ed` | 8 | 100 000 | 2026-10-05 05:25 | — | probably finished: thesis-vm2 was stopped by autostop at 10:51 (20 min idle); manifest not checked, VM off, not pulled |
+| `state_fixed_alpha_no_pair_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 06:37 | 24 349 s (6.76 h, 0.243 s/step) | finished 13:22 |
+| `state_fixed_alpha_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 07:35 | 27 372 s (7.60 h, 0.274 s/step) | finished 15:11 |
+| `state_auto_alpha_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 08:02 | 29 172 s (8.10 h, 0.292 s/step) | finished 16:08 |
+| `global_mu_per_lap_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 08:31 | 31 461 s (8.74 h, 0.315 s/step) | finished 17:15 |
+| `state_alpha0_seed1` | **formal** | thesis-vm2 8 cores | `f59a0ed` | 8 | 100 000 | 2026-10-05 05:25 | 18 347 s (5.10 h, 0.183 s/step) | finished 10:30 |
 | `smoke_auto` | pre-launch check, not formal | laptop | `2b7c85c` + uncommitted diff (`ALLOW_DIRTY`) | 4 | 1 000, validation every 500 | 2026-10-04 23:35 | 633 s | finished; 0.63 s/step on the laptop |
 | `smoke_global` | pre-launch check | laptop | same | 4 | 900 | 2026-10-04 23:39 | 507 s | finished; one μ per episode verified |
 | `smoke_alpha0` | pre-launch check | laptop | same | 4 | 760 | 2026-10-04 23:48 | 379 s | finished; entropy gradient exactly 0, no NaN |
@@ -461,7 +459,7 @@ with 23 passing, and the log is what this ledger reports.
 | 虚拟机输出 VM output | thesis-vm `~/thesis/output/formal/mpcc_nominal_training/<run>/` and `<run>.log` (four configurations); thesis-vm2 same path (`state_alpha0_*`) |
 | 取回的 seed 0 Pulled seed-0 runs (2026-10-05 10:20 UTC, 671 MB) | `~/thesis/gce_results/thesis-vm/formal/mpcc_nominal_training/<run>/` and `<run>.log`, all five seed-0 runs. `state_alpha0_seed0` comes from thesis-vm2 but is kept here so that the whole experiment is in one folder; each manifest's `host` names the machine. Code stamps: `gce_code_version_thesis-vm.txt`, `gce_code_version_thesis-vm2.txt` in the same folder |
 | 每个运行的文件 Files of one run | `manifest.json` (command, config, code stamp, host, wall time, validation summary, `selected_step`), `run_config.json` (all settings incl. pair-data hashes), `config.yaml` (leap-c trainer config), `timing.json`, `val_log.csv`, `validation_<step>.json` (summary, every lap record, link lap, pair hold-out metrics), `validation/<step>_seed<start>.csv` (step-by-step trajectory incl. μ), `train_episode_log.csv`, `train_step_log.csv`, `train_log.csv`, `loss_log.csv` (losses, alpha, entropy, μ statistics, du/dμ, pair metrics), `gradient_log.csv`, `ckpts/` (21 checkpoints) |
-| 取回 seed 1 Pull the seed-1 runs | not pulled yet (running). thesis-vm: `VM=thesis-vm bash gce/pull_results.sh --formal mpcc_nominal_training`. thesis-vm2: the script would put them in `gce_results/thesis-vm2/`; to keep one folder, rsync `thesis/output/formal/mpcc_nominal_training/state_alpha0_seed1{,.log}` into the folder above |
+| 取回的 seed 1 Pulled seed-1 runs (2026-10-05 16:55-17:19 UTC, about 700 MB) | same folder, all five seed-1 runs (277 files each, file count checked against the VM; `state_alpha0_seed1` from thesis-vm2). Pulled run by run with rsync (same excludes as `gce/pull_results.sh`). Code stamps `gce_code_version_thesis-vm_seed1.txt`, `gce_code_version_thesis-vm2_seed1.txt`, identical to the seed-0 stamps apart from the push time |
 | 开训前检查 Pre-launch checks | `~/thesis/output/formal/mpcc_nominal_training/prelaunch_checks/`: `smoke_auto/`, `smoke_global/`, `smoke_alpha0/` (+ `.log`), `mi50.log`, `mi200.log`, `maxiter_probe.py` (SQP limit probe), `status_probe.py`, `status50.log`, `status200.log`, `timing_probe.py`, `timing_probe.log` (0.02 s probe), `latch_test.py`; copied on 2026-10-05 from the launching session's temporary folder |
 | 提交的最终文件 Committed final files | none yet (`results/mpcc_nominal_training/` once the results are final) |
 | 论文 Thesis | not yet in the thesis |
@@ -523,6 +521,49 @@ start 7000 has one solver failure and therefore one fallback, so it does not pas
   show a better policy. Before any comparison the checkpoints need the 60 test starts and the
   fixed-μ sweep.
 
+### 3.7b 主要结果 / Headline results (seed 1, 5 validation starts, nominal car)
+
+同一挑选规则（先合格数，后合格圈平均圈时，平局取较早的步），列的含义同上表。/ Same selection rule
+(most passes, then the mean lap of the passing laps, ties to the earlier step); columns as above.
+
+| 配置 Configuration | 挑选的步 Selected step: pass, lap [s], mean μ, μ spread p90-p10 | 最后一步 Last (100 000): pass, lap [s], mean μ | 5/5 的检查点 Checkpoints 5/5 | 0/5 的检查点 Checkpoints 0/5 | 训练圈完成 Training episodes completed (all / last 200) |
+|---|---|---|---|---|---|
+| `state_fixed_alpha` | 75 000: 5/5, 6.748, 0.114, 0.058 | 4/5, 7.127, 0.121 | 4 of 21 | 9 of 21 | 545 / 1155; 64 / 200 |
+| `state_fixed_alpha_no_pair` | 90 000: 5/5, 7.413, 0.091, 0.057 | 5/5, 7.449, 0.092 | 15 of 21 | 1 of 21 | 975 / 1065; 157 / 200 |
+| `state_alpha0` | 45 000: 5/5, 6.998, 0.124, 0.060 | 5/5, 7.047, 0.122 | 2 of 21 | 11 of 21 | 229 / 1216; 45 / 200 |
+| `state_auto_alpha` | 25 000: 5/5, 7.142, 0.115, 0.020 | 0/5, —, 0.109 | 6 of 21 | 3 of 21 | 648 / 1134; 81 / 200 |
+| `global_mu_per_lap` | 90 000: 5/5, 6.710, 0.117, 0 | 3/5, 6.702, 0.117 | 10 of 21 | 2 of 21 | 800 / 1104; 139 / 200 |
+
+**中文。**
+- 主方法：和 seed 0 一样不稳定，合格数在 0/5 和 5/5 之间来回跳；后期 μ 升到 0.114-0.122，合格的圈更快
+  （6.6-6.75 s），但失败的检查点更多。挑选的步和 seed 0 不同（75 000 对 25 000），圈时差 0.36 s。
+- 去掉成对监督：和 seed 0 相同，μ 先压到下沿附近（第 5 000-25 000 步 0.081-0.084），后期回到 0.09；
+  成对留出集符号一致率 0.10-0.51，多数低于 0.5。
+- 去掉熵项：第 5 000 步顶到上沿 0.140（0/5），但没有停在上沿，之后在 0.112-0.130 之间，11 个检查点 0/5，
+  只有第 45 000 步和最后一步 5/5。seed 0 是一直停在上沿附近、21 个检查点里 0 个 5/5，两个 seed 的走法不同。
+- 自动温度：多数检查点在慢的一峰（约 7.15 s），没有一个 5/5 的检查点快于 7.14 s（seed 0 挑出的是 6.709 s）；最后一步 0/5。
+- 全局 actor：μ 从 0.100 单调升到 0.117；超过约 0.113 后（第 60 000-80 000 步）合格数下降，第 85 000-95 000
+  步又是 5/5、约 6.71-6.80 s。0.117 接近开发阶段常数前沿上的 0.1169（30 个起点 25/30、6.73 s）。
+- 两个 seed 挑出的检查点在同一配置内相差 0.07-0.49 s（0.49 s 是去掉熵项，它的 seed 0 只有 4/5），这和上面说的双峰圈时一致，5 个起点不足以比较配置。
+
+**English.**
+- Main method: as unstable as seed 0, the pass count jumps between 0/5 and 5/5; late in training μ
+  rises to 0.114-0.122, passing laps get faster (6.6-6.75 s) but more checkpoints fail. The selected
+  step differs from seed 0 (75 000 vs 25 000) and so does the lap, by 0.36 s.
+- No pair supervision: as in seed 0, μ is pushed towards the bottom of the box (0.081-0.084 at steps
+  5 000-25 000) and later comes back to about 0.09; pair hold-out sign agreement 0.10-0.51, mostly
+  below 0.5.
+- No entropy term: μ hits the top of the box, 0.140, at step 5 000 (0/5) but does not stay there; it
+  moves between 0.112 and 0.130 afterwards, 11 checkpoints pass 0/5 and only step 45 000 and the last
+  step pass 5/5. Seed 0 stayed near the top with no 5/5 checkpoint, so the two seeds behave differently.
+- Automatic temperature: most checkpoints sit in the slow mode (about 7.15 s); no 5/5 checkpoint is
+  faster than 7.14 s (seed 0 selected 6.709 s); the last checkpoint passes 0/5.
+- Global actor: μ rises monotonically from 0.100 to 0.117; above about 0.113 (steps 60 000-80 000) the
+  pass count drops, and steps 85 000-95 000 are 5/5 again at about 6.71-6.80 s. 0.117 is close to the
+  development fixed-μ frontier point 0.1169 (25/30 starts, 6.73 s).
+- Within one configuration the two seeds' selected checkpoints differ by 0.07-0.49 s (0.49 s is the no-entropy run, whose seed 0 passes only 4/5), consistent with
+  the bimodal lap times above; 5 starts cannot rank the configurations.
+
 ### 3.8 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -535,12 +576,13 @@ start 7000 has one solver failure and therefore one fallback, so it does not pas
 | 2026-10-05 | lr_pi = 1e-4 (not in Shuyan's list) | value of the development runs and of the thesis platform table |
 | 2026-10-05 | `thesis-vm2` created for `state_alpha0` (8 batch threads) | thesis-vm (16 cores) takes four runs at 4 threads |
 | 2026-10-05 | Pulled `state_alpha0_seed0` from thesis-vm2 stored under `gce_results/thesis-vm/` | one folder per experiment (Shuyan's pull request of 2026-10-05) |
+| 2026-10-05 | All seed-1 runs pulled into the same folder, then thesis-vm and thesis-vm2 stopped (17:19 UTC) | Shuyan: pull every seed 1 once the last one finishes, then stop both VMs |
 
 ### 3.9 未决事项 / Open items
 
 - Shuyan 确认 SQP 迭代上限 200 / Shuyan to confirm the SQP iteration limit of 200.
-- seed 1 跑完后取回并补全本节运行表和结果 / pull the seed-1 runs when they finish and complete the run
-  table and results above.
+- ~~seed 1 跑完后取回并补全本节运行表和结果 / pull the seed-1 runs when they finish and complete the run
+  table and results above.~~ Done 2026-10-05 17:20 UTC.
 - 挑选的和最后的检查点在 60 个名义测试起点上评估；常数 μ 扫描（`fixed_mu_sweep`）和手工调度
   （`hand_schedule`）作为对照 / evaluate the selected and last checkpoints on the 60 nominal test
   starts; run the fixed-μ sweep (`fixed_mu_sweep`) and the hand schedule (`hand_schedule`) as
@@ -565,7 +607,7 @@ original example learns anything at all. It is not part of the thesis method but
 if the original example does not learn either, the small learned gains in the thesis cannot be
 put down to our changes alone (Shuyan, 2026-10-05).
 
-**状态 Status (2026-10-05).** 准备中 / being prepared (see run table).
+**状态 Status (2026-10-05 17:33 UTC).** seed 0 在 `thesis-vm3`（c2d-highcpu-32）上运行，32 个求解线程，动态调度；按 16 线程实测外推约 5 天，费用约 130-160 美元（估算）。运行期间它占满项目的 32 核配额，thesis-vm / thesis-vm2 无法开机。/ Seed 0 is running on `thesis-vm3` (c2d-highcpu-32) with 32 solver threads and the dynamic schedule; about 5 days extrapolated from the 16-thread measurement, roughly USD 130-160 (estimate). While it runs it fills the project's 32-vCPU quota, so thesis-vm and thesis-vm2 cannot be started.
 
 **代码 Code.** `formal/leapc_race_car_original/train.py`. It builds the configuration with the
 original `scripts/race_car/run_sac_fop.py` (`create_cfg` plus that script's CLI defaults for
@@ -602,6 +644,8 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 | 运行 Run | 机器 Machine | 代码 Code | 开始 Start (UTC) | 墙钟 Wall [s] | 状态 Status | 结果 Result |
 |---|---|---|---|---|---|---|
 | `bench_threads` (scratch, `thesis-vm3` c2d-highcpu-16) | thesis-vm3 | uncommitted wrapper | 2026-10-05 16:03-16:30 | — | finished | train_start lowered to 300, 8-12 updates each: seconds per update (batch 256) static schedule 12.9 / 8.1 / 6.9 at 4 / 8 / 16 threads; dynamic schedule 5.9 / 5.4 at 8 / 16 threads; env step 12-14 ms. Profile at 8 threads: 4 batch solves per update (actor on o, on o', each with a retry) of ~1.2-2.3 s, ~8-12 CPU-s each, 20-38 of 256 problems at the 200-iteration cap; backward solves < 0.1 s |
+| `smoke_formal` (scratch, `~/smoke_formal`) | thesis-vm3 (c2d-highcpu-16) | `9ec69a6` (VM stamp clean) | 2026-10-05 16:27 | 144 | finished | 400 steps, 16 threads, dynamic schedule; step-0 validation 10.715929934420695, 337 steps, 3/3 completed, video rendered (laptop: 10.716600345056678, same length: platform rounding) |
+| `seed0` | thesis-vm3 (c2d-highcpu-32, 62 GB) | `9ec69a6` (VM stamp clean, pushed 16:19 UTC) | 2026-10-05 17:31:37 | — | running | job `exp-formal-leapc_race_car_original-seed0`, MemoryMax 56G, `--threads 32`, pragma `schedule(dynamic)`; gce-autostop IDLE_MIN 20 |
 | `smoke_local` (scratch) | laptop | uncommitted wrapper, `ALLOW_DIRTY=1` | 2026-10-05 15:56 | 168 | finished | 400 steps, no update; step-0 validation 10.716600345056678, 337 steps (6.74 s lap), 3/3 laps completed, video rendered |
 
 ### 4.3 结果在哪里 / Where the results are
