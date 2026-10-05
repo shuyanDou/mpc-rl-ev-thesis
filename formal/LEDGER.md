@@ -14,7 +14,8 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 |---|---|---|---|---|
 | 1 | CartPole 正对照 / CartPole positive control | `formal/cartpole_control/` | seeds 0、1 跑完，未分析 / seeds 0 and 1 finished, not analysed | Results §6.1 `sec:r_control` (placeholders) |
 | 2 | 跟踪 NMPC 的 Q[0] 扫描 / Q[0] sweeps on the tracking NMPC | `formal/nmpc_q0_sweeps/` | 完成并已分析 / finished and analysed | Results §6.2.1 `sec:r_prize_nmpc` |
-| 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 运行中（另一个会话）/ running (another session) | tbd |
+| 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | seed 0 五个配置跑完并取回，未分析；seed 1 运行中 / seed 0 of all five configurations finished and pulled, not analysed; seed 1 running | tbd |
+| 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | 准备中 / being prepared | — (reference run) |
 
 ---
 
@@ -45,8 +46,9 @@ final write never happened; this ledger says so where it applies.
 | 机器 Machine | 说明 Description |
 |---|---|
 | laptop | `DESKTOP-LI4N3MT`, Intel i7-8750H (6 cores, 12 threads), WSL2 |
-| `thesis-vm` | GCE, project `thesis-510422`, zone `europe-north1-a`, AMD T2D; t2d-standard-8 (8 cores) on 2026-10-04 until the CartPole runs, t2d-standard-16 (16 cores, 62 GB) from the NMPC sweeps on |
-| `thesis-vm2` | GCE t2d-standard-8 made from an image of `thesis-vm` (MPCC training, see §3) |
+| `thesis-vm` | GCE, project `thesis-510422`, zone `europe-north1-a`, AMD T2D (AMD EPYC 7B13); t2d-standard-8 (8 cores) on 2026-10-04 until the CartPole runs, t2d-standard-16 (16 cores, 62 GB) from the NMPC sweeps on |
+| `thesis-vm2` | GCE t2d-standard-8 (8 cores, AMD EPYC 7B13, 31 GB), same project and zone; created 2026-10-04 23:38 UTC from image `thesis-vm-img-20261005` of `thesis-vm`'s 50 GB disk, same default service-account scopes; runs `state_alpha0` of the MPCC training (§3) |
+| `thesis-vm3` | GCE, same project, zone **`europe-west4-a`** (C2D is not offered in europe-north1), AMD C2D (AMD EPYC 7B13, 2 threads per core); created 2026-10-05 16:00 UTC from image `thesis-vm-img-20261005` as c2d-highcpu-16 for the thread benchmark, resized to c2d-highcpu-32 (16 cores, 32 threads, 64 GB) for the leap-c original race-car run (§4); its acados batch-solve loop uses `schedule(dynamic)` (§4 change log) |
 
 ---
 
@@ -302,24 +304,318 @@ kept.
 
 ## 3. MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training (`formal/mpcc_nominal_training/`)
 
-**状态 Status.** 代码和协议已提交（`f59a0ed`），据 `formal/README.md` 正在 GCE 上运行，由另一个会话
-负责。本条目只摘录协议，运行表和结果由运行它的会话补全。/ Code and protocol committed (`f59a0ed`);
-according to `formal/README.md` running on GCE, handled by another session. This entry only
-summarises the protocol; the run table and results are to be completed by the session that runs it.
+**目的。** 在名义车上用 SAC-FOP 学习 MPCC 的进度权重 μ（MPC 中唯一可学的参数），看学到的策略能否比
+常数 μ 跑得更快，以及收益来自随状态变化的 μ，还是只来自换了一个更好的常数。一个主方法加四个变体，
+每个变体只改一处：去掉成对监督、去掉熵项、自动温度、每圈只用一个 μ 的全局 actor。
 
-**协议 Protocol.** `formal/mpcc_nominal_training/PROTOCOL.md`; platform `formal/common/mpcc.py`.
+**Purpose.** Train SAC-FOP on the MPCC progress weight μ (the only learnable MPC parameter) on
+the nominal car, and see whether the learned policy laps faster than a constant μ, and whether
+a gain comes from a state-dependent μ or only from a better constant. One main method and four
+variants that each change one thing: no pair supervision, no entropy term, automatic
+temperature, and a global actor that uses one μ per lap.
+
+**状态 Status (2026-10-05 10:20 UTC).** 五个配置的 seed 0 都已跑完 100 000 步，并已取回本地；五个
+seed 1 运行在 GCE 上进行中。目前只有 5 个验证起点上的结果。60 个名义测试起点上的评估、测试车辆上的
+评估、常数 μ 扫描（最佳常数对照）都还没跑，所以下面的数字还不能和常数 μ 比较。/ Seed 0 of all five
+configurations has finished 100 000 steps and is pulled to the laptop; the five seed-1 runs are
+running on GCE. Only the 5 validation starts have been driven so far. The evaluation on the 60
+nominal test starts, on the test vehicles and the fixed-μ sweep (the best-constant reference)
+have not been run, so the numbers below cannot yet be compared with a constant μ.
+
+**协议 Protocol.** `formal/mpcc_nominal_training/PROTOCOL.md` (committed before the first formal
+run, with a change log); platform constants in `formal/common/mpcc.py`.
+
+**代码 Code.** `train.py`, `launch_runs.sh`, `chain_next_seed.sh`, `reconcile.py`; the trainer,
+rollout, fallback and pair loss are imported from the development code
+`external/leap-c/scripts/exp12/` (`common.py`, `pair_supervision.py`, `run_sac_fop.py`,
+`smoke.py`); pair data in `formal/data/pairs_combined_multiscale_v1/`.
+
+| 提交 Commit | 内容 Content |
+|---|---|
+| `f59a0ed` (2026-10-05 01:48 CEST) | platform `formal/common/mpcc.py`, protocol, the five configurations, launch and chain scripts, reconcile script, pair data; optional `nlp_solver_max_iter` in `scripts/exp12/common.py` (default unchanged for exp10-exp13) |
+
+**中文。** 两台虚拟机上的代码是 `f59a0ed` 的 rsync 副本（2026-10-05 01:48 CEST 推送），每个
+manifest 的 `code.stamp` 都记录了它；未提交的只有两个已删除的 `PLAN_*.md` 和代码目录以外的未跟踪
+文件，manifest 里 `dirty: false`。
+
+**English.** On both VMs the code is the rsync copy of `f59a0ed` pushed on 2026-10-05 at 01:48
+CEST; every manifest records it in `code.stamp`. The only uncommitted entries were the two deleted
+`PLAN_*.md` files and untracked files outside the code folders, so the manifests say
+`dirty: false`.
+
+### 3.1 平台 / Platform
 
 | 参数 Parameter | 设置 Setting |
 |---|---|
-| MPC | learnable Frenet MPCC v2, cost -mu v_theta; mu the only learnable parameter; N = 20, T = 2 s |
-| NLP / QP solver | full SQP, at most 200 iterations, exact Hessian, PROJECT regularisation 1e-6, funnel L1 line search; HPIPM partial condensing, tau_min 1e-3; all tolerances 1e-6 |
-| mu box | [0.08, 0.14]; every actor starts at mu 0.10 |
-| Plant | nominal vehicle, control step 0.1 s in 5 substeps, per-substep saturation, at most 200 steps (20 s); three-level fallback |
-| Pass | completed; \|n\| <= 0.17 m at every substep; no solver failure; no fallback; no timeout; never v < 0 |
-| Reward | 120 per metre, -186 per second, +30 on completion, -600 on violation or timeout |
-| SAC | 100 000 steps, validation every 5 000; gamma 0.995, tau 0.02, batch 64, buffer 40 000, lr_q 3e-4, lr_pi 1e-4, lr_alpha 3e-4, 2 critics, 3 x 256 networks, update every 4 steps from step 200 |
-| Configurations | `state_fixed_alpha` (main), `state_fixed_alpha_no_pair`, `state_alpha0`, `state_auto_alpha`, `global_mu_per_lap`; seeds 0 and 1 |
-| Starts / vehicles | validation 7000-7004 on nominal + 8 vehicles (seed 20261005); nominal test 8000-8059; test vehicles 31 x starts 9000-9009 |
-| Machines | thesis-vm (t2d-standard-16, 4 runs), thesis-vm2 (t2d-standard-8, 1 run) |
+| 控制器 Controller | learnable Frenet MPCC v2 (`leap_c/examples/race_car/mpcc_learnable_acados_ocp_v2.py`), built by exp12 `make_controller`; states s, n, alpha, v, D, delta, theta; inputs dD, ddelta, v_theta |
+| 时域 Horizon | N = 20 stages, T = 2 s (0.1 s per stage); discrete dynamics = ERK4 with 3 substeps per stage |
+| 阶段代价 Stage cost | q_c e_c² + q_l e_l² + ½ r_D dD² + ½ r_δ dδ² − μ v_theta, with q_c = 10, q_l = 1, r_D = 1e-2, r_δ = 5e-2 (leap-c 1e-6, 5e-6 times `rate_scale` 1e4) |
+| 终端代价 Terminal cost | q_e,c e_c² + q_e,l e_l², q_e,c = 20, q_e,l = 2 |
+| 可学参数 Learnable parameter | μ only (acados global parameter); box [0.08, 0.14]; every actor starts at μ = 0.10; fallback μ = 0.10 |
+| 硬约束 Hard constraints | dD in [-10, 10], ddelta in [-2, 2], v_theta in [0, 5], v in [0, 5] |
+| 软约束 Soft constraints | a_long, a_lat in [-4, 4] m/s², e_c in [-0.12, 0.12] m, D in [-1, 1], delta in [-0.40, 0.40] rad; L1 weight 0.1, L2 weight 1e-3 |
+| NLP 求解器 NLP solver | full SQP, **at most 200 iterations** (see change log), exact Hessian, `PROJECT` regularisation eps 1e-6, funnel L1 line search; tolerances stat / eq / ineq / comp all 1e-6 (`smooth` profile) |
+| QP 求解器 QP solver | PARTIAL_CONDENSING_HPIPM, `qp_solver_ric_alg = 0`, QP tolerances 1e-6, `tau_min` 1e-3 |
+| 热启动 Warm start | previous solution shifted by one stage; leap-c's feasible initializer for the first solve |
+| 被控对象 Plant | the MPC's own vehicle model (nominal car, scales Cm1 = Cr0 = Cr2 = 1); control step 0.1 s in 5 substeps of 0.02 s; actuator saturation at every substep; at most 200 steps (20 s); a_lat limit 4 m/s² only recorded (`alat_mode = report`) |
+| 回退 Fallback | 1. re-solve with μ = 0.10 on a separate solver; 2. next control of the last successful plan; 3. emergency brake and straighten. In training any fallback step is a violation and ends the episode |
+| 赛道 Track | leap-c default track (8.710 m, as in §2); standing start at s = -2 m |
+| 起点抖动 Start jitter | n ~ U[-0.02, 0.02] m, alpha ~ U[-0.05, 0.05] rad; training episodes, validation and test starts all use it; the un-jittered start (seed 0) is the "link" lap |
+| 合格 Pass | lap completed; \|n\| ≤ 0.17 m at every substep; no solver failure; no fallback; no timeout; never v < 0. \|n\| ≤ 0.12 m and a_lat 4 m/s² are recorded only |
+| 圈时 Lap time | interpolated time at which s crosses the finish line, from the standing start |
+| 线程 Threads | `OMP_NUM_THREADS=1`, torch 1 thread; batch solver 4 threads per run (8 for `state_alpha0` on thesis-vm2). The step-0 validation file is byte-identical in all five runs, so the batch-thread count does not change these laps |
 
-运行表和结果：待补。/ Runs and results: to be added.
+### 3.2 训练设置 / Training settings (all configurations)
+
+| 参数 Parameter | 设置 Setting |
+|---|---|
+| 算法 Algorithm | leap-c SAC-FOP, variant `fop`: parameter noise, no entropy correction, residual actor around μ = 0.10, squashed Gaussian, entropy reward bonus on |
+| 步数 Steps | 100 000 environment steps (10 000 s of driving, about 1 100 episodes); first update at step 200, one critic update every 4 steps (24 950 critic updates) |
+| Actor 更新 Actor updates | every 2nd critic update, only from step 700 and after 75 critic updates (12 412 actor updates); alpha updated at the same times when automatic |
+| SAC | gamma 0.995, tau 0.02 (soft update every step), batch 64, replay buffer 40 000 (not saved), 2 critics |
+| 学习率 Learning rates | lr_q 3e-4, lr_pi 1e-4, lr_alpha 3e-4 (automatic alpha only) |
+| Critic 网络 Critic network | `scaling` extractor on the 11 observations, MLP 3 × 256, ReLU, orthogonal init |
+| Actor 网络 Actor network | `race_car_actor` extractor, 8 inputs: n, heading error, v and the track curvature 0, 0.2, 0.4, 0.8, 1.6 m ahead; MLP 3 × 256, ReLU, orthogonal init, output layer zeroed so that the initial mean is μ = 0.10 in every state, log std 0; 134 402 parameters. Global actor: no MLP, 2 parameters (mean and log std) |
+| 奖励 Reward | 120 per metre, -186 per second, +30 on completion, -600 on violation, -600 on timeout; a substep beyond \|n\| = 0.17 m and any fallback are violations and end the episode |
+| 成对监督 Pair supervision | same-state slope loss, batch 32, target scale 0.494; training data `formal/data/pairs_combined_multiscale_v1/smooth/train.jsonl` (869 records, sha256 `1dcb4820f9e7...`); hold-out pairs (146 records, read at h = 0.01) and cliff hold-out (31 records) evaluated at every validation, never trained on |
+| 关闭的部分 Switched off | cliff ranking loss, online pair refresh, risk model, stratified replay, active-set mask |
+| 检查点 Checkpoints | every 5 000 steps (`ckpt_modus = "all"`): `pi`, `q`, `q_target`, `log_alpha`, `optimizers`, `trainer_state`; no replay buffer |
+| 日志 Logging | CSV every 500 steps, window 500 |
+| 验证 Validation | step 0 and every 5 000 steps: deterministic policy, fresh solver, one lap from each validation start 7000-7004 on the nominal car, plus the link start 0 (not used to select) |
+| 挑选 Selection | more passing laps first, then the lower mean lap time over the passing laps; ties go to the earlier step. The last checkpoint (100 000) is reported as well |
+| 种子 Seeds | 0 and 1 per configuration; the training environment is seeded with the run seed, the pair samplers with seed + 71, + 73, + 83 |
+
+### 3.3 五个配置 / The five configurations
+
+| 运行名 Run name | Actor 输入 Actor input | alpha | 成对权重 Pair weight | 问题 Question |
+|---|---|---|---|---|
+| `state_fixed_alpha`（主方法 / main method） | 8 inputs (full) | fixed 0.0025 | 10 | state-dependent μ |
+| `state_fixed_alpha_no_pair` | 8 inputs | fixed 0.0025 | 0 | effect of pair supervision |
+| `state_alpha0` | 8 inputs | 0 | 10 | where μ goes without the entropy term |
+| `state_auto_alpha` | 8 inputs | automatic, initial 0.05, target entropy -2 (in the pre-squash coordinate) | 10 | automatic temperature |
+| `global_mu_per_lap` | none | fixed 0.0025 | 10 | global retuning only: one μ drawn per lap and held for the whole lap (`install_episode_latch`) |
+
+### 3.4 起点和车辆 / Starts and vehicles
+
+**中文。** 训练和验证只用名义车。下面的测试起点和车辆在看任何结果之前就写进了 `formal/common/mpcc.py`，
+留给后面的评估；它们与开发阶段用过的种子（0、101、102、3000-3029、4000-4029、6000-6059）不重叠。
+
+**English.** Training and validation use only the nominal car. The test starts and vehicles below
+were fixed in `formal/common/mpcc.py` before any result was read, for the later evaluations; they
+are disjoint from the development seeds (0, 101, 102, 3000-3029, 4000-4029, 6000-6059).
+
+| 项目 Item | 设置 Setting |
+|---|---|
+| 验证起点 Validation starts | 7000-7004 (5), selection only |
+| 名义测试起点 Nominal test starts | 8000-8059 (60), reports of the selected policies |
+| 验证车辆 Validation vehicles | nominal + 8 vehicles with Cm1, Cr0, Cr2 scales drawn once from U[0.95, 1.05] (seed 20261005), starts 7000-7004 |
+| 测试车辆 Test vehicles | 31: nominal; each of Cm1, Cr0, Cr2 alone at 0.90, 0.92, 0.95, 0.97, 1.03, 1.05, 1.08, 1.10 (24); (0.95, 1.05, 1.05), (1.05, 0.95, 0.95), (0.92, 1.08, 1.08), (1.08, 0.92, 0.92), (0.95, 1.05, 0.95), (1.05, 0.95, 1.05); starts 9000-9009, per-vehicle best constant chosen on 9000-9004 and reported on 9005-9009 |
+
+### 3.5 运行 / Runs
+
+**中文。** 每个运行用 `formal/launch.sh` 启动为 systemd 任务（内存上限 8 GB）：
+`bash formal/mpcc_nominal_training/launch_runs.sh 0 <config>`。每个配置的 seed 1 由
+`chain_next_seed.sh` 在 seed 0 的 manifest 写成 `finished` 后自动启动（单元 `exp-chain-<config>-seed1`），
+所以同一配置的两个种子不会同时跑。两台机器都开着 `gce-autostop`，最后一个任务结束 20 分钟后自动关机。
+
+**English.** Each run is a systemd job started through `formal/launch.sh` with an 8 GB memory cap:
+`bash formal/mpcc_nominal_training/launch_runs.sh 0 <config>`. Each configuration's seed-1 run is
+started by `chain_next_seed.sh` as soon as the seed-0 manifest says `finished` (unit
+`exp-chain-<config>-seed1`), so the two seeds of one configuration never run at the same time.
+Both machines run `gce-autostop` and shut down 20 minutes after their last job.
+
+| 运行 Run | 用途 Role | 机器 Machine | 代码 Code | 批量线程 Batch threads | 步数 Steps | 开始 Start (UTC) | 墙钟 Wall | 状态 Status |
+|---|---|---|---|---|---|---|---|---|
+| `state_fixed_alpha_seed0` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-04 23:49 | 27 867 s (7.74 h, 0.279 s/step) | finished 2026-10-05 07:34 |
+| `state_fixed_alpha_no_pair_seed0` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-04 23:49 | 24 379 s (6.77 h, 0.244 s/step) | finished 06:36 |
+| `state_alpha0_seed0` | **formal** | thesis-vm2 8 cores | `f59a0ed` | 8 | 100 000 | 2026-10-04 23:54 | 19 781 s (5.49 h, 0.198 s/step) | finished 05:24 |
+| `state_auto_alpha_seed0` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-04 23:49 | 29 496 s (8.19 h, 0.295 s/step) | finished 08:01 |
+| `global_mu_per_lap_seed0` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-04 23:49 | 31 265 s (8.68 h, 0.313 s/step) | finished 08:30 |
+| `state_fixed_alpha_no_pair_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 06:37 | 24 349 s (6.76 h, 0.243 s/step) | finished 13:22 (on the VM, not pulled yet) |
+| `state_fixed_alpha_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 07:35 | — | running (93 000 at 14:42; ~0.25 s/step, ETA ~15:50) |
+| `state_auto_alpha_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 08:02 | — | running (81 000 at 14:42; ~0.29 s/step, ETA ~16:10) |
+| `global_mu_per_lap_seed1` | **formal** | thesis-vm 16 cores | `f59a0ed` | 4 | 100 000 | 2026-10-05 08:31 | — | running (70 500 at 14:42; ~0.32 s/step, ETA ~17:15) |
+| `state_alpha0_seed1` | **formal** | thesis-vm2 8 cores | `f59a0ed` | 8 | 100 000 | 2026-10-05 05:25 | — | probably finished: thesis-vm2 was stopped by autostop at 10:51 (20 min idle); manifest not checked, VM off, not pulled |
+| `smoke_auto` | pre-launch check, not formal | laptop | `2b7c85c` + uncommitted diff (`ALLOW_DIRTY`) | 4 | 1 000, validation every 500 | 2026-10-04 23:35 | 633 s | finished; 0.63 s/step on the laptop |
+| `smoke_global` | pre-launch check | laptop | same | 4 | 900 | 2026-10-04 23:39 | 507 s | finished; one μ per episode verified |
+| `smoke_alpha0` | pre-launch check | laptop | same | 4 | 760 | 2026-10-04 23:48 | 379 s | finished; entropy gradient exactly 0, no NaN |
+| `reconcile.py` | platform check against the development sweep | laptop | `f59a0ed` | 1 | 36 laps (μ 0.10, 0.105, 0.1169, 0.12, 0.125, 0.135 × starts 0, 3000, 3001, 3004, 3005, 3020) | 2026-10-05 | ~3 min | 36/36 bitwise identical (printed to the console only, not saved) |
+| SQP limit probe | 50 vs 200 iterations, development sweep laps | laptop | scratch script on `2b7c85c` | 1 | 2 × 50 laps (μ 0.10, 0.115, 0.1169, 0.12, 0.1275 × starts 3000-3009) | 2026-10-05 ~01:30 CEST | — | at 50: 0/50 pass, every lap 3-11 solver failures; at 200: 50/50 bitwise identical to the sweep, 23/50 pass |
+| 0.02 s setting probe | rejected platform (0.02 s, N = 50, T = 1 s, 1 substep) | laptop | scratch scripts | 1 | 1 lap per limit + batch timing | 2026-10-05 ~00:30 CEST | — | μ = 0.10: 116 of 446 steps status 2 at 50 iterations (50.8 s per lap), 48 of 441 at 200 (90.5 s); batch-64 forward + backward 2.7-3.6 s with 61-69 % of samples solved |
+
+**中文。** 时间按 manifest 记录（`started_at`、`finished_at`）。seed 1 运行的结束时间按 seed 0 的墙钟估计：
+`state_alpha0` 约 10:55，`no_pair` 约 13:25，`state_fixed_alpha` 约 15:20，`state_auto_alpha` 约 16:15，
+`global_mu_per_lap` 约 17:10（UTC）。协议改动记录里写的是"49 圈，200 次时 22 圈合格"，保存下来的探测
+日志是 50 圈、23 圈合格，以日志为准。
+
+**English.** Times are from the manifests (`started_at`, `finished_at`). Expected end of the seed-1
+runs, from the seed-0 wall times: `state_alpha0` about 10:55, `no_pair` about 13:25,
+`state_fixed_alpha` about 15:20, `state_auto_alpha` about 16:15, `global_mu_per_lap` about 17:10
+UTC. The protocol's change log says "49 laps, 22 pass at 200"; the saved probe log has 50 laps
+with 23 passing, and the log is what this ledger reports.
+
+### 3.6 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 虚拟机输出 VM output | thesis-vm `~/thesis/output/formal/mpcc_nominal_training/<run>/` and `<run>.log` (four configurations); thesis-vm2 same path (`state_alpha0_*`) |
+| 取回的 seed 0 Pulled seed-0 runs (2026-10-05 10:20 UTC, 671 MB) | `~/thesis/gce_results/thesis-vm/formal/mpcc_nominal_training/<run>/` and `<run>.log`, all five seed-0 runs. `state_alpha0_seed0` comes from thesis-vm2 but is kept here so that the whole experiment is in one folder; each manifest's `host` names the machine. Code stamps: `gce_code_version_thesis-vm.txt`, `gce_code_version_thesis-vm2.txt` in the same folder |
+| 每个运行的文件 Files of one run | `manifest.json` (command, config, code stamp, host, wall time, validation summary, `selected_step`), `run_config.json` (all settings incl. pair-data hashes), `config.yaml` (leap-c trainer config), `timing.json`, `val_log.csv`, `validation_<step>.json` (summary, every lap record, link lap, pair hold-out metrics), `validation/<step>_seed<start>.csv` (step-by-step trajectory incl. μ), `train_episode_log.csv`, `train_step_log.csv`, `train_log.csv`, `loss_log.csv` (losses, alpha, entropy, μ statistics, du/dμ, pair metrics), `gradient_log.csv`, `ckpts/` (21 checkpoints) |
+| 取回 seed 1 Pull the seed-1 runs | not pulled yet (running). thesis-vm: `VM=thesis-vm bash gce/pull_results.sh --formal mpcc_nominal_training`. thesis-vm2: the script would put them in `gce_results/thesis-vm2/`; to keep one folder, rsync `thesis/output/formal/mpcc_nominal_training/state_alpha0_seed1{,.log}` into the folder above |
+| 开训前检查 Pre-launch checks | `~/thesis/output/formal/mpcc_nominal_training/prelaunch_checks/`: `smoke_auto/`, `smoke_global/`, `smoke_alpha0/` (+ `.log`), `mi50.log`, `mi200.log`, `maxiter_probe.py` (SQP limit probe), `status_probe.py`, `status50.log`, `status200.log`, `timing_probe.py`, `timing_probe.log` (0.02 s probe), `latch_test.py`; copied on 2026-10-05 from the launching session's temporary folder |
+| 提交的最终文件 Committed final files | none yet (`results/mpcc_nominal_training/` once the results are final) |
+| 论文 Thesis | not yet in the thesis |
+| 分析 Analysis | no analysis script yet; the numbers below come from `manifest.json` → `results.validations` and `validation_<step>.json` |
+
+### 3.7 主要结果 / Headline results (seed 0, 5 validation starts, nominal car)
+
+**中文。** 第 0 步所有 actor 在所有状态下都输出 μ = 0.10，五个运行的验证结果完全相同（`validation_0.json`
+逐字节相同，包括 8 线程的那个）：4/5 合格，平均 7.333 s；起点 7000 有一次求解失败、因而有一次回退，
+所以不合格。五个运行的 link 圈都是 7.286471687742593 s，等于开发阶段 μ = 0.10 的固定 μ 圈。
+
+**English.** At step 0 every actor outputs μ = 0.10 everywhere, and the five runs give the same
+validation (`validation_0.json` byte-identical, the 8-thread run included): 4/5 pass, mean 7.333 s;
+start 7000 has one solver failure and therefore one fallback, so it does not pass. The link lap is
+7.286471687742593 s in all five runs, equal to the development fixed-μ lap at μ = 0.10.
+
+| 配置 Configuration | 挑选的步 Selected step: pass, lap [s], mean μ, μ spread p90-p10 | 最后一步 Last (100 000): pass, lap [s], mean μ | 5/5 的检查点 Checkpoints 5/5 | 0/5 的检查点 Checkpoints 0/5 | 训练圈完成 Training episodes completed (all / last 200) |
+|---|---|---|---|---|---|
+| `state_fixed_alpha` | 25 000: 5/5, 7.109, 0.121, 0.045 | 1/5, 6.708, 0.115 | 2 of 21 | 8 of 21 | 495 / 1152; 54 / 200 |
+| `state_fixed_alpha_no_pair` | 85 000: 5/5, 7.344, 0.092, 0.057 | 5/5, 7.436, 0.090 | 17 of 21 | 1 of 21 | 1014 / 1055; 194 / 200 |
+| `state_alpha0` | 25 000: 4/5, 6.505, 0.132, 0.050 | 0/5, —, 0.136 | 0 of 21 | 16 of 21 | 178 / 1170; 45 / 200 |
+| `state_auto_alpha` | 30 000: 5/5, 6.709, 0.116, 0.019 | 4/5, 7.035, 0.118 | 9 of 21 | 2 of 21 | 714 / 1119; 119 / 200 |
+| `global_mu_per_lap` | 90 000: 5/5, 6.890, 0.107, 0 | 5/5, 7.258, 0.107 | 16 of 21 | 0 of 21 | 813 / 1096; 150 / 200 |
+
+**中文。**
+- 主方法：第 25 000 步 5/5、7.109 s 之后很不稳定，21 个检查点中有 8 个 0/5，最后一步只有 1/5。训练
+  后期最后 200 圈只完成 54 圈。
+- 去掉成对监督：μ 在 10 000 步内就压到 box 下沿（此后 63%-93% 的步 μ = 0.08），圈时 7.44-7.52 s，慢但安全
+  （17 个检查点 5/5）。它的成对留出集符号一致率一直在 0.11-0.40，低于 0.5，即 critic 给出的 μ 方向
+  多数是反的；有成对监督的四个运行在 0.50-0.88。
+- 去掉熵项（alpha = 0）：μ 在 5 000 步就顶到 box 上沿 0.14，从第 20 000 步起 77%-96% 的步在上沿，确定性策略在
+  16 个检查点 0/5；最后一步 0/5。
+- 自动温度：alpha 从 0.05 降到 0.0038；第 30 000 步 5/5、6.709 s，最后一步 4/5、7.035 s。
+- 全局 actor：μ 从 0.100 慢慢升到第 55 000 步的 0.109，再回落到 0.107，16 个检查点 5/5；圈时多为 7.23-7.29 s，只有第
+  35 000 步（7.067 s）和第 90 000 步（6.890 s，被挑中）例外。
+- 圈时是双峰的：μ 几乎相同（0.1074-0.1076）时，单圈要么约 6.79 s，要么约 7.25 s（第 90 000 步四圈
+  6.79-6.81 s、一圈 7.26 s；第 80 000 步五圈都是 7.25-7.27 s）。所以只有 5 个起点时，平均圈时和挑选
+  结果取决于有几圈落在快的那一峰，检查点之间约 0.4 s 的差别本身不能说明策略更好。比较之前要先在 60 个
+  测试起点上评估，并和常数 μ 扫描对照。
+
+**English.**
+- Main method: after 5/5 and 7.109 s at step 25 000 it is unstable: 8 of 21 checkpoints pass 0/5
+  and the last checkpoint passes 1/5. Of the last 200 training episodes only 54 complete.
+- No pair supervision: μ goes to the bottom of the box within 10 000 steps (μ = 0.08 at 63-93 %
+  of the steps from then on), laps take 7.44-7.52 s, slow but safe (17 checkpoints 5/5). Its pair hold-out sign
+  agreement stays at 0.11-0.40, below 0.5, so the critic's μ direction is mostly wrong; the four
+  runs with pair supervision are at 0.50-0.88.
+- No entropy term (alpha = 0): μ reaches the top of the box, 0.14, by step 5 000 and sits there at
+  77-96 % of the steps from step 20 000 on; the deterministic policy passes 0/5 at 16 checkpoints,
+  including the last.
+- Automatic temperature: alpha falls from 0.05 to 0.0038; 5/5 and 6.709 s at step 30 000, 4/5 and
+  7.035 s at the last checkpoint.
+- Global actor: μ rises slowly from 0.100 to 0.109 at step 55 000 and drifts back to 0.107; 16
+  checkpoints pass 5/5; laps mostly take 7.23-7.29 s, except at steps 35 000 (7.067 s) and 90 000 (6.890 s, selected).
+- Lap times are bimodal: at almost the same μ (0.1074-0.1076) a single lap takes either about
+  6.79 s or about 7.25 s (step 90 000: four laps 6.79-6.81 s and one 7.26 s; step 80 000: all five
+  7.25-7.27 s). With 5 starts the mean lap time and the selection therefore depend on how many laps
+  land in the fast mode, and a difference of about 0.4 s between checkpoints does not by itself
+  show a better policy. Before any comparison the checkpoints need the 60 test starts and the
+  fixed-μ sweep.
+
+### 3.8 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-05 | **Platform = development setting** (0.1 s control step, N = 20, T = 2 s, 5 substeps) instead of 0.02 s, N = 50, T = 1 s (Shuyan) | at 0.02 s 26-30 % of the steps hit the 50-iteration limit and a lap took 46-49 s of one core; every μ-specific setting (box, initial value, pair data, gamma, actor release) was measured at the development setting |
+| 2026-10-05 | **SQP iteration limit 200** instead of 50 (Claude, before any formal run; Shuyan to confirm) | at 50 every development lap has 3-11 unconverged solves, each triggers the fallback, 0/50 laps pass; at 200 all 50 laps are bitwise identical to the development sweep |
+| 2026-10-05 | **Sizes restored** to 9 validation vehicles × 5 starts, 31 test vehicles × 10 starts, 60 nominal test starts (Shuyan) | a lap costs about 3 s, so starts and vehicles are cheap here (the NMPC sweeps keep their reduced sizes) |
+| 2026-10-05 | Five configurations: global actor (one μ per lap) and automatic alpha added, alpha = 0 run kept (Shuyan) | — |
+| 2026-10-05 | Seeds 0 and 1; seed 1 chained after seed 0 per configuration | quota of 24 T2D cores fits 6 runs at 4 threads |
+| 2026-10-05 | lr_pi = 1e-4 (not in Shuyan's list) | value of the development runs and of the thesis platform table |
+| 2026-10-05 | `thesis-vm2` created for `state_alpha0` (8 batch threads) | thesis-vm (16 cores) takes four runs at 4 threads |
+| 2026-10-05 | Pulled `state_alpha0_seed0` from thesis-vm2 stored under `gce_results/thesis-vm/` | one folder per experiment (Shuyan's pull request of 2026-10-05) |
+
+### 3.9 未决事项 / Open items
+
+- Shuyan 确认 SQP 迭代上限 200 / Shuyan to confirm the SQP iteration limit of 200.
+- seed 1 跑完后取回并补全本节运行表和结果 / pull the seed-1 runs when they finish and complete the run
+  table and results above.
+- 挑选的和最后的检查点在 60 个名义测试起点上评估；常数 μ 扫描（`fixed_mu_sweep`）和手工调度
+  （`hand_schedule`）作为对照 / evaluate the selected and last checkpoints on the 60 nominal test
+  starts; run the fixed-μ sweep (`fixed_mu_sweep`) and the hand schedule (`hand_schedule`) as
+  references.
+- 每小时同步到 Cloud Storage 没有设置（虚拟机服务账号的存储权限只读，扩大权限需要 Shuyan 操作）；
+  结果只在虚拟机磁盘上，直到取回 / hourly Cloud Storage sync is not set up (the VM service account
+  has read-only storage scope; widening it needs Shuyan); results exist only on the VM disks until
+  pulled.
+- 论文中的位置未定 / thesis section not decided.
+
+---
+
+## 4. leap-c 原版赛车 SAC-FOP / leap-c's original race-car SAC-FOP example (`formal/leapc_race_car_original/`)
+
+**目的。** 原封不动地跑一遍 leap-c PR #295 自带的赛车例子（14 个可学的 MPC 代价权重、失配车、原设置、
+完整 500 000 步），看这个原版例子到底能不能学出点东西。它不是论文方法的一部分，而是一个基准：如果连原版
+都学不出来，论文里“学到的收益很小”就不能只归因于我们的改动（Shuyan，2026-10-05）。
+
+**Purpose.** Run leap-c PR #295's own race-car example exactly as published (14 learnable MPC
+cost weights, mismatched car, original settings, the full 500 000 steps) and see whether the
+original example learns anything at all. It is not part of the thesis method but a reference:
+if the original example does not learn either, the small learned gains in the thesis cannot be
+put down to our changes alone (Shuyan, 2026-10-05).
+
+**状态 Status (2026-10-05).** 准备中 / being prepared (see run table).
+
+**代码 Code.** `formal/leapc_race_car_original/train.py`. It builds the configuration with the
+original `scripts/race_car/run_sac_fop.py` (`create_cfg` plus that script's CLI defaults for
+`--seed SEED --with-val`) and uses its `RaceCarSacFopTrainer`; all 69 configuration fields equal
+the original's except `ckpt_modus` (checked 2026-10-05). The race-car files differ from PR #295
+only by the #301 API port in `planner.py` and add-ons that are off by default
+(`q0_only` interface, `nlp_solver_max_iter` default 200 = PR value, `progress_forward_only=False`,
+curvature preview off; the env's observation bounds are finite now, which the identity extractor
+never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `trainer.py`
+(per-episode mean in validation stats) and `sac_fop.py` (`critic_extractor_name`, default = actor's).
+
+### 4.1 设置 / Settings (= PR #295 `run_sac_fop.py --seed 0 --with-val`)
+
+| 参数 Parameter | 设置 Setting |
+|---|---|
+| 控制器 Controller | `race_car`: Frenet tracking NMPC (acados `race_cars` example), states s, n, alpha, v, D, delta; inputs dD, ddelta; N = 50, T = 1.0 s; ERK4 discrete dynamics, 3 substeps; NONLINEAR_LS cost (Gauss-Newton) tracking a moving arc-length reference s_ref = s0 + 3 m · j/N |
+| 求解器 Solver | full SQP, at most 200 iterations, tol 1e-4, PARTIAL_CONDENSING_HPIPM, `qp_solver_ric_alg` 1; batch solver for the updates |
+| 可学参数 Learnable parameters | 14, one value for the whole horizon: `q_diag_sqrt` (6), `r_diag_sqrt` (2), `q_e_diag_sqrt` (6); defaults = acados example Q = diag(1e-1, 1e-8, 1e-8, 1e-8, 1e-3, 5e-3), R = diag(1e-3, 5e-3), Qe = diag(5, 10, 1e-8, 1e-8, 5e-3, 2e-3) (square roots, scaled by N/T); box = default × [0.9, 1.1] |
+| 被控对象 Plant | same bicycle model with Cm1 × 0.85 (motor 15 % weaker), Cr0 × 1.30, Cr2 × 1.30 (rolling resistance +30 %); lateral parameters unchanged; the MPC keeps the nominal model |
+| 环境 Environment | dt 0.02 s, fixed start s = -2 m (no jitter), episode ends on lap completion (s > 8.71 m), \|n\| > n_max + 0.05 m (off track) or 4000 steps |
+| 奖励 Reward | `progress` preset: reward = arc-length progress s_new - s_prev per step; no time, bonus, violation, lateral or slip term (all weights 0) |
+| 算法 Algorithm | SAC-FOP, variant `fop`: parameter noise, no entropy correction, non-residual actor (`HierachicalMPCActor`, squashed Gaussian over the 14 parameters), identity extractor on the 6-dim state, entropy reward bonus on, entropy normalised by 14/2 |
+| 步数 Steps | 500 000 environment steps (10 000 s of driving), `train_start` 5 000, one update every 4 steps |
+| SAC | batch 256, buffer 1 000 000, gamma 0.995, tau 0.005 (every step), 2 critics on (state, action), lr_q = lr_pi = lr_alpha = 3e-4, initial alpha 0.05, automatic alpha with target entropy -2; batches drop samples whose MPC solve failed |
+| 网络 Networks | critic and actor MLP 3 × 256, ReLU, orthogonal init |
+| 验证 Validation | step 0 and every 25 000 steps: 3 deterministic laps on the mismatched car, 1 rendered to mp4; score = mean undiscounted return (≈ 10.7 for every completed lap, so lap time is read from the episode length, not the score) |
+| 日志 Logging | every 1 000 steps, smoothing window 10 000 steps; CSV + TensorBoard |
+| 检查点 Checkpoints | `ckpt_modus = "all"` (original with `--with-val`: `"best"`): `pi`, `q`, `q_target`, `log_alpha`, `optimizers`, `trainer_state` at every validation after step 0; no replay buffer |
+| 设备 Device | CPU, float32, `OMP_NUM_THREADS=1` (torch 1 thread); batch solver one thread per vCPU (speed only) |
+| 种子 Seed | 0 |
+
+### 4.2 运行 / Runs
+
+| 运行 Run | 机器 Machine | 代码 Code | 开始 Start (UTC) | 墙钟 Wall [s] | 状态 Status | 结果 Result |
+|---|---|---|---|---|---|---|
+| `bench_threads` (scratch, `thesis-vm3` c2d-highcpu-16) | thesis-vm3 | uncommitted wrapper | 2026-10-05 16:03-16:30 | — | finished | train_start lowered to 300, 8-12 updates each: seconds per update (batch 256) static schedule 12.9 / 8.1 / 6.9 at 4 / 8 / 16 threads; dynamic schedule 5.9 / 5.4 at 8 / 16 threads; env step 12-14 ms. Profile at 8 threads: 4 batch solves per update (actor on o, on o', each with a retry) of ~1.2-2.3 s, ~8-12 CPU-s each, 20-38 of 256 problems at the 200-iteration cap; backward solves < 0.1 s |
+| `smoke_local` (scratch) | laptop | uncommitted wrapper, `ALLOW_DIRTY=1` | 2026-10-05 15:56 | 168 | finished | 400 steps, no update; step-0 validation 10.716600345056678, 337 steps (6.74 s lap), 3/3 laps completed, video rendered |
+
+### 4.3 结果在哪里 / Where the results are
+
+| 项目 Item | 位置 Location |
+|---|---|
+| 虚拟机 VM | `~/thesis/output/formal/leapc_race_car_original/seed0/` and `seed0.log` |
+| 取回 Pulled | `~/thesis/gce_results/<VM>/formal/leapc_race_car_original/` (`VM=<VM> ZONE=<zone> bash gce/pull_results.sh --formal leapc_race_car_original`) |
+| 学没学到 What to read | `val_log.csv` column `length` (lap = length × 0.02 s) and `terminated`; `val_policy_log.csv` / `val_log_step*.npz` for the 14 parameters the actor outputs; `train_episode_log.csv` per training lap; `loss_log.csv` for q/pi loss, alpha, `masked_samples_perc` |
+
+### 4.4 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-05 | `ckpt_modus "all"` and no buffer checkpoint instead of `"best"` with buffer | every validation's policy kept; a 500 000-transition buffer (≈ 23 KB of solver iterate per transition) would write GBs per save; training unchanged |
+| 2026-10-05 | batch solver threads = vCPUs instead of leap-c's 4 | Shuyan wants the run as fast as possible; each MPC in a batch is solved independently, so threads change only speed |
+| 2026-10-05 | on `thesis-vm3` only: acados template `acados_solver.in.c` line 3052, batch-solve loop `#pragma omp parallel for` → `#pragma omp parallel for schedule(dynamic)` (original saved as `~/acados_solver.in.c.orig` on the VM; laptop acados untouched); recorded per run in `manifest.json` → `config.acados_batch_solve_pragma` | 12-15 % of every 256-problem batch hit the 200-iteration SQP cap (~0.3 s each, the rest ~6 iterations), and the leap-c retry fails again on almost all of them; with fixed chunks per thread the thread holding most hard problems sets the wall time. Dynamic: update 7.8 → 5.9 s at 8 threads; actor + critic weights after 8 updates bitwise identical (sha256 prefix `c60352a42eddc81f` both ways) |

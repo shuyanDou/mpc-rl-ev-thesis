@@ -19,6 +19,7 @@ and the place of its results, in Chinese and English; it is the source of the th
 | `hand_schedule/` | Hand-made "high μ on straights, low μ in corners" reference | no | tbd | planned |
 | `critic_direction/` | Does the critic point μ in the direction that real rollouts say is better | yes | tbd | planned |
 | `mpcc_nominal_training/` | SAC-FOP on the MPCC progress weight, nominal car: main method (state actor, fixed alpha, pair loss) and four one-change variants (no pair loss, alpha 0, automatic alpha, one mu per lap), seeds 0 and 1 | yes | tbd | written, reconciled (36/36 development sweep laps bitwise identical), running on GCE |
+| `leapc_race_car_original/` | leap-c PR #295's race-car example unchanged (14 learnable cost weights, mismatched car, 500 000 steps): does the original example learn anything | yes | reference only | written 2026-10-05 |
 | `sac_fop_attribution/` | SAC-FOP on the race car and the controls that tell state adaptation from a better constant | yes | tbd | planned |
 | `robustness/` | Train / validation / test cars, unseen-car pass rate and lap-time loss | yes | tbd | planned |
 
