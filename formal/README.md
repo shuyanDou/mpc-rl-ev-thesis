@@ -7,11 +7,14 @@ unchanged, and are not rerun.
 
 ## Experiments
 
+`LEDGER.md` lists every formal run with its full configuration, code version, machine, status
+and the place of its results, in Chinese and English; it is the source of the thesis appendix.
+
 | Folder | What it shows | Needs training | Thesis section | Status |
 |---|---|---|---|---|
 | `cartpole_control/` | Positive control: SAC-FOP learns a state-dependent MPC reference on cartpole, 5 seeds | yes | tbd | ported, reconciled (bitwise to step 10 000) |
 | `mpc_sensitivity/` | Finite-difference check of the MPC's du/dμ against the analytic sensitivity | no | tbd | planned |
-| `nmpc_q0_sweeps/` | Tracking NMPC: fixed Q[0] over the box (validation / test starts), straight/corner schedule oracle, per-vehicle constant | no | tbd | written, smoke-tested |
+| `nmpc_q0_sweeps/` | Tracking NMPC: fixed Q[0] over the box (validation / test starts), straight/corner schedule oracle, per-vehicle constant | no | Results §6.2.1 | finished 2026-10-04 (SQP limit 50); results in `results/nmpc_q0_sweeps/` |
 | `fixed_mu_sweep/` | Lap time and pass rate over the full fixed-μ range, and the best constant μ per car | no | tbd | planned |
 | `hand_schedule/` | Hand-made "high μ on straights, low μ in corners" reference | no | tbd | planned |
 | `critic_direction/` | Does the critic point μ in the direction that real rollouts say is better | yes | tbd | planned |
@@ -37,6 +40,9 @@ chapter can change without moving any output. The "Thesis section" column links 
    run is started again from scratch under the same name after its directory is moved away.
 5. **Same platform within one comparison.** All runs that are compared with each other in the
    thesis run on the same machine type (the GCE VM), with one OpenMP thread per job.
+6. **Record every run in `LEDGER.md`.** A formal run is added when it starts (configuration,
+   commit, machine) and completed when it ends (status, wall time, result location, headline
+   results). Stopped, failed and comparison runs are listed too; entries are never deleted.
 
 ## Running
 
