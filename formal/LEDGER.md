@@ -607,7 +607,7 @@ original example learns anything at all. It is not part of the thesis method but
 if the original example does not learn either, the small learned gains in the thesis cannot be
 put down to our changes alone (Shuyan, 2026-10-05).
 
-**状态 Status (2026-10-05 17:33 UTC).** seed 0 在 `thesis-vm3`（c2d-highcpu-32）上运行，32 个求解线程，动态调度；按 16 线程实测外推约 5 天，费用约 130-160 美元（估算）。运行期间它占满项目的 32 核配额，thesis-vm / thesis-vm2 无法开机。/ Seed 0 is running on `thesis-vm3` (c2d-highcpu-32) with 32 solver threads and the dynamic schedule; about 5 days extrapolated from the 16-thread measurement, roughly USD 130-160 (estimate). While it runs it fills the project's 32-vCPU quota, so thesis-vm and thesis-vm2 cannot be started.
+**状态 Status (2026-10-05 17:33 UTC).** seed 0 在 `thesis-vm3`（c2d-highcpu-32）上运行，32 个求解线程，动态调度；实测每步 0.86 s，约 4.9 天（预计 2026-10-10 下午 UTC 结束），费用约 130-160 美元（估算）。运行期间它占满项目的 32 核配额，thesis-vm / thesis-vm2 无法开机。/ Seed 0 is running on `thesis-vm3` (c2d-highcpu-32) with 32 solver threads and the dynamic schedule; 0.86 s per step measured, about 4.9 days (ETA 2026-10-10 afternoon UTC), roughly USD 130-160 (estimate). While it runs it fills the project's 32-vCPU quota, so thesis-vm and thesis-vm2 cannot be started.
 
 **代码 Code.** `formal/leapc_race_car_original/train.py`. It builds the configuration with the
 original `scripts/race_car/run_sac_fop.py` (`create_cfg` plus that script's CLI defaults for
@@ -645,7 +645,7 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 |---|---|---|---|---|---|---|
 | `bench_threads` (scratch, `thesis-vm3` c2d-highcpu-16) | thesis-vm3 | uncommitted wrapper | 2026-10-05 16:03-16:30 | — | finished | train_start lowered to 300, 8-12 updates each: seconds per update (batch 256) static schedule 12.9 / 8.1 / 6.9 at 4 / 8 / 16 threads; dynamic schedule 5.9 / 5.4 at 8 / 16 threads; env step 12-14 ms. Profile at 8 threads: 4 batch solves per update (actor on o, on o', each with a retry) of ~1.2-2.3 s, ~8-12 CPU-s each, 20-38 of 256 problems at the 200-iteration cap; backward solves < 0.1 s |
 | `smoke_formal` (scratch, `~/smoke_formal`) | thesis-vm3 (c2d-highcpu-16) | `9ec69a6` (VM stamp clean) | 2026-10-05 16:27 | 144 | finished | 400 steps, 16 threads, dynamic schedule; step-0 validation 10.715929934420695, 337 steps, 3/3 completed, video rendered (laptop: 10.716600345056678, same length: platform rounding) |
-| `seed0` | thesis-vm3 (c2d-highcpu-32, 62 GB) | `9ec69a6` (VM stamp clean, pushed 16:19 UTC) | 2026-10-05 17:31:37 | — | running | job `exp-formal-leapc_race_car_original-seed0`, MemoryMax 56G, `--threads 32`, pragma `schedule(dynamic)`; gce-autostop IDLE_MIN 20 |
+| `seed0` | thesis-vm3 (c2d-highcpu-32, 62 GB) | `9ec69a6` (VM stamp clean, pushed 16:19 UTC) | 2026-10-05 17:31:37 | — | running | job `exp-formal-leapc_race_car_original-seed0`, MemoryMax 56G, `--threads 32`, pragma `schedule(dynamic)`; gce-autostop IDLE_MIN 20. Measured: steps 4999 → 5999 (first 250 updates) in 862 s = 3.4 s per update, 0.86 s per step; training laps 337 steps ≈ 4.8 min; first loss row (step 5999): masked samples 20 %, alpha 0.052. ETA ≈ 2026-10-10 afternoon UTC |
 | `smoke_local` (scratch) | laptop | uncommitted wrapper, `ALLOW_DIRTY=1` | 2026-10-05 15:56 | 168 | finished | 400 steps, no update; step-0 validation 10.716600345056678, 337 steps (6.74 s lap), 3/3 laps completed, video rendered |
 
 ### 4.3 结果在哪里 / Where the results are
