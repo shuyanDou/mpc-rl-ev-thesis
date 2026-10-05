@@ -15,7 +15,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 1 | CartPole 正对照 / CartPole positive control | `formal/cartpole_control/` | seeds 0、1 跑完，未分析 / seeds 0 and 1 finished, not analysed | Results §6.1 `sec:r_control` (placeholders) |
 | 2 | 跟踪 NMPC 的 Q[0] 扫描 / Q[0] sweeps on the tracking NMPC | `formal/nmpc_q0_sweeps/` | 完成并已分析 / finished and analysed | Results §6.2.1 `sec:r_prize_nmpc` |
 | 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
-| 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 运行中（thesis-vm3，2026-10-05 17:31 UTC 起，预计约 5 天）/ seed 0 running (thesis-vm3, from 2026-10-05 17:31 UTC, about 5 days expected) | — (reference run) |
+| 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 运行中（thesis-vm3，2026-10-05 19:52 UTC 重新开始，每 5000 步验证，预计约 5 天）/ seed 0 running (thesis-vm3, restarted 2026-10-05 19:52 UTC, validation every 5000 steps, about 5 days expected) | — (reference run) |
 
 ---
 
@@ -633,7 +633,7 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 | 步数 Steps | 500 000 environment steps (10 000 s of driving), `train_start` 5 000, one update every 4 steps |
 | SAC | batch 256, buffer 1 000 000, gamma 0.995, tau 0.005 (every step), 2 critics on (state, action), lr_q = lr_pi = lr_alpha = 3e-4, initial alpha 0.05, automatic alpha with target entropy -2; batches drop samples whose MPC solve failed |
 | 网络 Networks | critic and actor MLP 3 × 256, ReLU, orthogonal init |
-| 验证 Validation | step 0 and every 25 000 steps: 3 deterministic laps on the mismatched car, 1 rendered to mp4; score = mean undiscounted return (≈ 10.7 for every completed lap, so lap time is read from the episode length, not the score) |
+| 验证 Validation | step 0 and every 25 000 steps (original; **the formal run `seed0` uses every 5000 steps**, see change log): 3 deterministic laps on the mismatched car, 1 rendered to mp4; score = mean undiscounted return (≈ 10.7 for every completed lap, so lap time is read from the episode length, not the score) |
 | 日志 Logging | every 1 000 steps, smoothing window 10 000 steps; CSV + TensorBoard |
 | 检查点 Checkpoints | `ckpt_modus = "all"` (original with `--with-val`: `"best"`): `pi`, `q`, `q_target`, `log_alpha`, `optimizers`, `trainer_state` at every validation after step 0; no replay buffer |
 | 设备 Device | CPU, float32, `OMP_NUM_THREADS=1` (torch 1 thread); batch solver one thread per vCPU (speed only) |
@@ -645,7 +645,8 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 |---|---|---|---|---|---|---|
 | `bench_threads` (scratch, `thesis-vm3` c2d-highcpu-16) | thesis-vm3 | uncommitted wrapper | 2026-10-05 16:03-16:30 | — | finished | train_start lowered to 300, 8-12 updates each: seconds per update (batch 256) static schedule 12.9 / 8.1 / 6.9 at 4 / 8 / 16 threads; dynamic schedule 5.9 / 5.4 at 8 / 16 threads; env step 12-14 ms. Profile at 8 threads: 4 batch solves per update (actor on o, on o', each with a retry) of ~1.2-2.3 s, ~8-12 CPU-s each, 20-38 of 256 problems at the 200-iteration cap; backward solves < 0.1 s |
 | `smoke_formal` (scratch, `~/smoke_formal`) | thesis-vm3 (c2d-highcpu-16) | `9ec69a6` (VM stamp clean) | 2026-10-05 16:27 | 144 | finished | 400 steps, 16 threads, dynamic schedule; step-0 validation 10.715929934420695, 337 steps, 3/3 completed, video rendered (laptop: 10.716600345056678, same length: platform rounding) |
-| `seed0` | thesis-vm3 (c2d-highcpu-32, 62 GB) | `9ec69a6` (VM stamp clean, pushed 16:19 UTC) | 2026-10-05 17:31:37 | — | running | job `exp-formal-leapc_race_car_original-seed0`, MemoryMax 56G, `--threads 32`, pragma `schedule(dynamic)`; gce-autostop IDLE_MIN 20. Measured: steps 4999 → 5999 (first 250 updates) in 862 s = 3.4 s per update, 0.86 s per step; training laps 337 steps ≈ 4.8 min; first loss row (step 5999): masked samples 20 %, alpha 0.052. ETA ≈ 2026-10-10 afternoon UTC |
+| `seed0_val25k_stopped` | thesis-vm3 (c2d-highcpu-32, 62 GB) | `9ec69a6` (VM stamp clean, pushed 16:19 UTC) | 2026-10-05 17:31:37 | — | stopped 2026-10-05 19:52 UTC at step ~13 730 (manifest says `running`) | job `exp-formal-leapc_race_car_original-seed0`, MemoryMax 56G, `--threads 32`, pragma `schedule(dynamic)`; gce-autostop IDLE_MIN 20. Measured: steps 4999 → 5999 (first 250 updates) in 862 s = 3.4 s per update, 0.86 s per step; training laps 337 steps ≈ 4.8 min; first loss row (step 5999): masked samples 20 %, alpha 0.052. Stopped and restarted from step 0 with validation every 5000 steps (Shuyan); dir renamed from `seed0`. Training laps 0-13 730: 41 laps, 98 % completed, mean 6.76 s, best 6.72 s (step-0 validation 6.74 s) |
+| `seed0` | thesis-vm3 (c2d-highcpu-32, 62 GB) | `91f5683` (VM stamp clean, pushed 19:51 UTC) | 2026-10-05 19:52 | — | running | `--threads 32 --val-freq 5000`, otherwise as above; job `exp-formal-leapc_race_car_original-seed0`, MemoryMax 56G; ETA ≈ 2026-10-10 evening UTC (0.86 s/step plus ~100 validations) |
 | `smoke_local` (scratch) | laptop | uncommitted wrapper, `ALLOW_DIRTY=1` | 2026-10-05 15:56 | 168 | finished | 400 steps, no update; step-0 validation 10.716600345056678, 337 steps (6.74 s lap), 3/3 laps completed, video rendered |
 
 ### 4.3 结果在哪里 / Where the results are
@@ -654,6 +655,7 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 |---|---|
 | 虚拟机 VM | `~/thesis/output/formal/leapc_race_car_original/seed0/` and `seed0.log` |
 | 取回 Pulled | `~/thesis/gce_results/<VM>/formal/leapc_race_car_original/` (`VM=<VM> ZONE=<zone> bash gce/pull_results.sh --formal leapc_race_car_original`) |
+| 看进度 Progress | `bash formal/leapc_race_car_original/watch.sh` (pulls, prints per validation lap time / completed laps / training-lap summary / weights the actor moved, writes `progress.png`) |
 | 学没学到 What to read | `val_log.csv` column `length` (lap = length × 0.02 s) and `terminated`; `val_policy_log.csv` / `val_log_step*.npz` for the 14 parameters the actor outputs; `train_episode_log.csv` per training lap; `loss_log.csv` for q/pi loss, alpha, `masked_samples_perc` |
 
 ### 4.4 改动记录 / Change log
@@ -662,4 +664,5 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 |---|---|---|
 | 2026-10-05 | `ckpt_modus "all"` and no buffer checkpoint instead of `"best"` with buffer | every validation's policy kept; a 500 000-transition buffer (≈ 23 KB of solver iterate per transition) would write GBs per save; training unchanged |
 | 2026-10-05 | batch solver threads = vCPUs instead of leap-c's 4 | Shuyan wants the run as fast as possible; each MPC in a batch is solved independently, so threads change only speed |
+| 2026-10-05 | **validation every 5000 steps** instead of 25 000 (`--val-freq 5000`, commit `91f5683`); first run stopped at step ~13 730 and restarted from 0 (Shuyan) | Shuyan wants to watch progress and decide whether to train the full 500 000 steps. There is no true resume (no buffer on disk), so the run restarted; validation uses its own env and the deterministic policy, so it does not change training. Costs ~100 validations of ~1 min |
 | 2026-10-05 | on `thesis-vm3` only: acados template `acados_solver.in.c` line 3052, batch-solve loop `#pragma omp parallel for` → `#pragma omp parallel for schedule(dynamic)` (original saved as `~/acados_solver.in.c.orig` on the VM; laptop acados untouched); recorded per run in `manifest.json` → `config.acados_batch_solve_pragma` | 12-15 % of every 256-problem batch hit the 200-iteration SQP cap (~0.3 s each, the rest ~6 iterations), and the leap-c retry fails again on almost all of them; with fixed chunks per thread the thread holding most hard problems sets the wall time. Dynamic: update 7.8 → 5.9 s at 8 threads; actor + critic weights after 8 updates bitwise identical (sha256 prefix `c60352a42eddc81f` both ways) |
