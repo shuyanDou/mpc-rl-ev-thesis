@@ -12,7 +12,8 @@ original example, with its original settings and its full 500 000-step budget, l
     SAC-FOP      variant fop, 500 000 steps, train_start 5000, batch 256, update every 4 steps,
                  buffer 1e6, gamma 0.995, tau 0.005, lr 3e-4 (q, pi, alpha), init_alpha 0.05,
                  two critics, 3 x 256 networks, identity extractor, non-residual actor
-    validation   every 25 000 steps, 3 deterministic laps, 1 rendered
+    validation   every 25 000 steps, 3 deterministic laps, 1 rendered (the formal run uses
+                 --val-freq 5000 so that progress can be watched; Shuyan, 2026-10-05)
 
 The configuration is built by the original script's own create_cfg() and CLI defaults, and the
 trainer is the original RaceCarSacFopTrainer. Three deliberate differences, none of which changes
@@ -29,8 +30,8 @@ what is computed:
 
     ALLOW_DIRTY=1 python -m formal.leapc_race_car_original.train --seed 0 --steps 600 \
         --run-name smoke
-    bash formal/launch.sh leapc_race_car_original seed0 40G -- \
-        python -m formal.leapc_race_car_original.train --seed 0
+    bash formal/launch.sh leapc_race_car_original seed0 56G -- \
+        python -m formal.leapc_race_car_original.train --seed 0 --threads 32 --val-freq 5000
 """
 
 import argparse
@@ -80,6 +81,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--steps", type=int, default=None,
                         help="override train_steps (smoke tests only; default 500 000)")
+    parser.add_argument("--val-freq", type=int, default=None,
+                        help="override val_freq (default 25 000, the original). Validation runs "
+                             "the deterministic policy on its own env, so it does not change training")
     parser.add_argument("--threads", type=int, default=os.cpu_count(),
                         help="batch-solver threads (speed only); default: all cores")
     parser.add_argument("--run-name", default=None, help="default: seed<SEED>")
@@ -93,6 +97,8 @@ def main() -> None:
     cfg = build_cfg(args.seed)
     if args.steps is not None:
         cfg.trainer.train_steps = args.steps
+    if args.val_freq is not None:
+        cfg.trainer.val_freq = args.val_freq
     record = manifest.start(out, EXPERIMENT, dict(
         run=asdict(cfg), batch_solver_threads=args.threads,
         acados_batch_solve_pragma=batch_solve_pragma()), seed=args.seed)
