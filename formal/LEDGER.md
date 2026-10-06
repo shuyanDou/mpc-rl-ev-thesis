@@ -748,12 +748,13 @@ manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | running |
+| `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | finished |
 | `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | running |
 | `pairs_a` (2 shards) | E4a 1200 seeds (10000-11199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped** ~04:02 after 110 pairs (a and b together): every new `Fallback` compiled its solver at the first failure of each lap and branch (20-40 s each); moved to `stopped_2026-10-06_pairs_fallback_recompile/`, not used |
 | `pairs_b` (2 shards) | E4b 1200 seeds (12000-13199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped**, as above |
-| `pairs_a` | E4a 1200 seeds, code `f4e7f55` (one fallback per collector; records unchanged, checked on 2 seeds) | thesis-vm | 5 | 2026-10-06 03:55 | running |
-| `pairs_b` | E4b 1200 seeds, code `f4e7f55` | thesis-vm | 5 | 2026-10-06 03:55 | running |
+| `pairs_a` | E4a 1200 seeds, code `8ac69c0` (`f4e7f55` + LEDGER: one fallback per collector; records unchanged, checked on 2 seeds) | thesis-vm | 5 | 2026-10-06 03:58 | finished |
+| `pairs_b` | E4b 1200 seeds, code `f4e7f55` | thesis-vm | 5 | 2026-10-06 03:58 | finished |
+| `e4_gate` (first try) | E4 gates | thesis-vm | 1 | 2026-10-06 ~04:42 | **failed** at once: the pair data was missing because the aggregation step had read the shards' `.log` files as shard folders (`jobs.load_stage` glob); moved to `stopped_2026-10-06_gate_no_pair_data/`; fixed in the next commit |
 
 ### 5.3 改动记录 / Change log
 

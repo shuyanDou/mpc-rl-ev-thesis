@@ -61,7 +61,7 @@ def load_stage(stage: str, expected: list[dict] | None = None) -> list[dict]:
     """All records of a stage; with ``expected``, every job must be present exactly once."""
     root = OUTPUT_ROOT / EXPERIMENT
     recs = []
-    for d in sorted(root.glob(f"{stage}_shard*of*")):
+    for d in sorted(p for p in root.glob(f"{stage}_shard*of*") if p.is_dir()):  # not the .log files
         m = json.loads((d / "manifest.json").read_text())
         if m.get("status") != "finished":
             raise SystemExit(f"{d} has status {m.get('status')!r}, not 'finished'")
