@@ -206,7 +206,7 @@ Policies and controls, all on the 60 test starts, each once, both rules reported
 
 | Entry | What | Role |
 |---|---|---|
-| E5 full | E5a and E5b, per seed the selected (`pass_012`) and the last checkpoint | primary |
+| E5 full | E5a and E5b, per seed the selected (`pass_012`) and the last checkpoint; a selected step 0 is the initial actor, i.e. the constant 0.125 (no step-0 checkpoint file is saved), driven as that constant | primary |
 | E5 residual off | the same checkpoints with delta = 0 (backbone only); no extra training | attribution: does the network add anything beyond the learned schedule |
 | E5 same-mean constant | the constant equal to the lap-mean mu of the full policy | attribution: level versus straight/corner split |
 | E5 swapped backbone | (mu_s, mu_c) exchanged, delta = 0 | attribution: does the direction of the split matter |
@@ -276,5 +276,6 @@ Only `thesis-vm` (t2d-standard-16) exists now; `thesis-vm2` and `thesis-vm3` wer
 | 2026-10-06 | E4b added: E6 cannot reuse the existing pair data (0.17 m labels, continuation mu 0.1169, no peak \|n\| per branch) | Claude |
 | 2026-10-06 | E5 actor changed from the backbone alone to backbone + network residual (residual within +-0.01, network lr 1e-4, 10 inputs); entropy target -6 over 3 dimensions; E4b also supervises the E5 residual (gate G-b5); residual-off evaluation added to E7 with its reading fixed in advance | Shuyan |
 | 2026-10-06 | E3 uses 20 checkpoints per run (5 000-100 000): the nominal runs saved no step-0 checkpoint, and the step-0 actor equals the constant 0.10 of E1 (found while writing the code) | Claude |
+| 2026-10-06 | E7: a selected step 0 is evaluated as the constant 0.125 (the initial actor; no step-0 checkpoint exists). Decided before any E7 lap, when the E5b validations showed step 0 as the best so far | Claude |
 | 2026-10-06 | Seed decision rule left to Shuyan after the runs; a third seed may follow a split result | Shuyan |
 | 2026-10-06 | Machine rule: 16 + 8 cores (new VM from the image) only if the six training runs start together and no further run is needed; otherwise `thesis-vm` alone, 4 runs at a time | Shuyan |

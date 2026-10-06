@@ -6,7 +6,8 @@
 
 ``plan`` reads only the training runs' manifests and validation files (never a test lap) and
 writes the list of policies: for e5a, e5b and e6, per seed, the checkpoint selected on the
-validation starts under pass_012 and the last checkpoint; for every e5 checkpoint also the
+validation starts under pass_012 and the last checkpoint (a selected step 0 is the initial
+actor, i.e. the constant 0.125, for which no checkpoint file exists); for every e5 checkpoint also the
 residual-off version, the constant equal to the full policy's lap-mean mu on the validation
 starts, and the swapped backbone (mu_s and mu_c exchanged, residual off).
 
@@ -37,6 +38,7 @@ from formal.mpcc_margin_schedule.jobs import load_stage, run_shard, write_json
 
 TRAIN_RUNS = tuple(f"{c}_seed{s}" for c in ("e5a", "e5b", "e6") for s in (0, 1))
 LAST_STEP = 100_000
+INITIAL_MU = 0.125
 BOOTSTRAP = 10_000
 BOOTSTRAP_SEED = 20261006
 
@@ -61,6 +63,12 @@ def plan(runs: tuple[str, ...]) -> None:
         selected = int(m["results"]["selected_step"])
         for role, step in (("selected", selected), ("last", LAST_STEP)):
             base = dict(run=run, step=step, role=role)
+            if step == 0:
+                # No step-0 checkpoint is saved. The step-0 actor of every run is the constant
+                # INITIAL_MU (e5: backbone at the box centre, residual zero; e6: anchored), so
+                # its test laps are those of that constant.
+                policies.append(dict(base, kind="const", variant="full", mu=INITIAL_MU))
+                continue
             if run.startswith("e6"):
                 policies.append(dict(base, kind="e6", variant="full"))
                 continue

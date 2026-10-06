@@ -782,5 +782,6 @@ checkpoint that beats `const_val_012` on validation is α = 0 seed 1 step 45 000
 | 2026-10-06 | E5 actor 改为“骨架 + 网络修正”，E4b 同时监督 E5 的修正部分，E7 加“关掉修正”的版本 / E5 actor changed to backbone + network residual, E4b also supervises the E5 residual, residual-off version added to E7 | Shuyan：只用固定公式算 μ 跟导师讲不通，要有网络结构 / Shuyan: a μ from a fixed formula alone is hard to defend to the supervisor, a network is wanted |
 | 2026-10-06 | 机器规则（见上表）/ machine rule (see the table above) | Shuyan |
 | 2026-10-06 | E4 的 2 分片运行停掉，修正后用 5 分片重跑 / E4 2-shard runs stopped, rerun with 5 shards after the fix (`f4e7f55`) | 每次失败都重新编译回退求解器，太慢；结果不变 / the fallback solver recompiled at every failure, far too slow; results unchanged |
+| 2026-10-06 | E7：被选中的第 0 步按常数 0.125 评估 / E7: a selected step 0 is evaluated as the constant 0.125 | 训练没有存第 0 步的检查点，第 0 步的策略就是初始常数 0.125；在跑任何 E7 圈之前决定 / no step-0 checkpoint is saved, the step-0 policy is the initial constant 0.125; decided before any E7 lap |
 | 2026-10-06 | E3 每个运行 20 个检查点（没有第 0 步）/ E3 with 20 checkpoints per run (no step 0) | 名义训练没有存第 0 步 / the nominal runs saved no step-0 checkpoint |
 
