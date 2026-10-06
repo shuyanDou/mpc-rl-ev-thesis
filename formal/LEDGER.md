@@ -749,14 +749,31 @@ manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
 | `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | finished |
-| `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | running |
+| `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | finished; the 1000 laps on starts 7000-7004 are bitwise identical to the nominal training's own validation laps |
 | `pairs_a` (2 shards) | E4a 1200 seeds (10000-11199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped** ~04:02 after 110 pairs (a and b together): every new `Fallback` compiled its solver at the first failure of each lap and branch (20-40 s each); moved to `stopped_2026-10-06_pairs_fallback_recompile/`, not used |
 | `pairs_b` (2 shards) | E4b 1200 seeds (12000-13199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped**, as above |
 | `pairs_a` | E4a 1200 seeds, code `8ac69c0` (`f4e7f55` + LEDGER: one fallback per collector; records unchanged, checked on 2 seeds) | thesis-vm | 5 | 2026-10-06 03:58 | finished |
 | `pairs_b` | E4b 1200 seeds, code `f4e7f55` | thesis-vm | 5 | 2026-10-06 03:58 | finished |
 | `e4_gate` (first try) | E4 gates | thesis-vm | 1 | 2026-10-06 ~04:42 | **failed** at once: the pair data was missing because the aggregation step had read the shards' `.log` files as shard folders (`jobs.load_stage` glob); moved to `stopped_2026-10-06_gate_no_pair_data/`; fixed in the next commit |
+| `e4_gate` | E4 gates, code `f6f9068` | thesis-vm | 1 | 2026-10-06 04:44 | finished: **G-a 0.530 FAIL** (pos 0.494, neg 0.567; train accuracy rose to ~0.70, hold-out stayed 0.43-0.55), G-b5 0.721 pass, G-b6 0.738 pass |
+| `e3test` | E3 30 selected/last/original checkpoints × 60 test starts = 1800 laps, code `f6f9068` | thesis-vm | 16 | 2026-10-06 04:45 | finished |
+| `e5b_seed0`, `e5b_seed1`, `e6_seed0`, `e6_seed1` | training, code `f6f9068`, 4 batch threads each | thesis-vm | — | 2026-10-06 ~04:58 | running. E5a not launched: G-a failed, Shuyan decides (protocol). Four runs, so no second VM (Shuyan's machine rule) |
 
-### 5.3 改动记录 / Change log
+### 5.3 已有结果 / Results so far (2026-10-06)
+
+E1/E2 (`sweep_summary/summary.json`): `const_val_012` = μ 0.1265 (val 20/20, 7.046 s; **test 50/60 `pass_012`, 7.046 s**);
+`const_val_017` = μ 0.1169 (val 20/20, 6.800 s; test 57/60 `pass_017`, 6.746 s). Hand (0.135, 0.115): test 60/60 `pass_012`,
+7.009 s; hand (0.140, 0.115): test 46/60 `pass_012`, 6.934 s (59/60 `pass_017`, 6.889 s).
+
+E4 (`pairs_*_data/summary.json`): E4a train 800 pairs, 449 positive / 293 negative / 58 flat, both branches violate in 344,
+one branch violates in 156; E4b train 590 positive / 210 negative, both lap 392, both violate 359.
+
+E3 (`e3_summary/summary.json`), test `pass_012`: nominal α = 0 seed 1, step 45 000 (selected on validation, 20/20 6.991 s):
+**60/60, 6.987 s**; auto α seed 0 step 80 000: 60/60, 7.104 s; main seed 1 step 55 000: 60/60, 7.106 s; without pair loss
+seed 0/1 (steps 95 000/75 000): 60/60, 7.44 s; global μ seed 0/1 (55 000/35 000): 58/60 and 56/60, 7.23 s. The only E3
+checkpoint that beats `const_val_012` on validation is α = 0 seed 1 step 45 000; its paired test comparison is part of E7.
+
+### 5.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
