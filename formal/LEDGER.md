@@ -739,7 +739,23 @@ E3 用每个运行 20 个检查点（5 000-100 000 步）：名义训练没有�
 0.10。/ E3 uses 20 checkpoints per run (steps 5 000-100 000): the nominal runs saved no step-0 checkpoint, and
 the step-0 actor is the constant 0.10 of E1.
 
-### 5.2 改动记录 / Change log
+### 5.2 运行 / Runs
+
+代码 Code: `f31752f`（分支 branch `formal-mpcc-margin-schedule`），2026-10-06 05:47 CEST 推送到 thesis-vm / pushed
+to thesis-vm; 推送后在虚拟机上重做对账，11/11 逐位相同 / reconcile repeated on the VM after the push, 11/11
+bitwise identical. 每个分片是一个正式运行，有自己的 manifest / every shard is one formal run with its own
+manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/<stage>_shardIIofNN/`.
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | running |
+| `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | running |
+| `pairs_a` (2 shards) | E4a 1200 seeds (10000-11199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped** ~04:02 after 110 pairs (a and b together): every new `Fallback` compiled its solver at the first failure of each lap and branch (20-40 s each); moved to `stopped_2026-10-06_pairs_fallback_recompile/`, not used |
+| `pairs_b` (2 shards) | E4b 1200 seeds (12000-13199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped**, as above |
+| `pairs_a` | E4a 1200 seeds, code `f4e7f55` (one fallback per collector; records unchanged, checked on 2 seeds) | thesis-vm | 5 | 2026-10-06 03:55 | running |
+| `pairs_b` | E4b 1200 seeds, code `f4e7f55` | thesis-vm | 5 | 2026-10-06 03:55 | running |
+
+### 5.3 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
@@ -747,5 +763,6 @@ the step-0 actor is the constant 0.10 of E1.
 | 2026-10-06 | 加入 E4b：E6 重新采逐步成对数据 / E4b added: new per-step pairs for E6 | 原成对数据按 0.17 m 规则、续跑 μ 0.1169 算标签，记录里没有分支的最大 \|n\|，不能按 0.12 m 重算 / existing labels use the 0.17 m rule and continuation μ 0.1169 and store no peak \|n\| per branch, so they cannot be relabelled for 0.12 m |
 | 2026-10-06 | E5 actor 改为“骨架 + 网络修正”，E4b 同时监督 E5 的修正部分，E7 加“关掉修正”的版本 / E5 actor changed to backbone + network residual, E4b also supervises the E5 residual, residual-off version added to E7 | Shuyan：只用固定公式算 μ 跟导师讲不通，要有网络结构 / Shuyan: a μ from a fixed formula alone is hard to defend to the supervisor, a network is wanted |
 | 2026-10-06 | 机器规则（见上表）/ machine rule (see the table above) | Shuyan |
+| 2026-10-06 | E4 的 2 分片运行停掉，修正后用 5 分片重跑 / E4 2-shard runs stopped, rerun with 5 shards after the fix (`f4e7f55`) | 每次失败都重新编译回退求解器，太慢；结果不变 / the fallback solver recompiled at every failure, far too slow; results unchanged |
 | 2026-10-06 | E3 每个运行 20 个检查点（没有第 0 步）/ E3 with 20 checkpoints per run (no step 0) | 名义训练没有存第 0 步 / the nominal runs saved no step-0 checkpoint |
 
