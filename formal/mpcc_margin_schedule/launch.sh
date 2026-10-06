@@ -32,6 +32,10 @@ case $phase in
         shards pairs_a 2 3G -- python -m formal.mpcc_margin_schedule.pairs --kind a --stage run
         shards pairs_b 2 3G -- python -m formal.mpcc_margin_schedule.pairs --kind b --stage run
         ;;
+    pairs)   # E4a and E4b alone, 5 shards each (used after the 2-shard start was stopped)
+        shards pairs_a 5 3G -- python -m formal.mpcc_margin_schedule.pairs --kind a --stage run
+        shards pairs_b 5 3G -- python -m formal.mpcc_margin_schedule.pairs --kind b --stage run
+        ;;
     e3test)
         shards e3test 16 3G -- python -m formal.mpcc_margin_schedule.reeval --stage test
         ;;

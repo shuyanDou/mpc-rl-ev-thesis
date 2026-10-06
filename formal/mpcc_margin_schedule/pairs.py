@@ -58,6 +58,9 @@ class Collector:
         self.kwargs = P.controller_kwargs(threads=1)
         self.controller = exp12.make_controller(**self.kwargs)
         self.env_cfg = exp12.make_env().unwrapped.cfg
+        # One fallback for every lap and branch, reset before each (as the trainer and the
+        # evaluation workers do): a new Fallback compiles its own solver at its first use.
+        self.fallback = exp12.Fallback(self.kwargs, self.env_cfg)
 
     # ------------------------------------------------------------------ one step
     def _solve(self, obs, mu, ctx, shift=True):
@@ -94,7 +97,7 @@ class Collector:
         """``policy(obs, state) -> (mu, new_state)``; returns every step with what a branch needs."""
         env = M.make_train_env(seed)
         obs, _ = env.reset(seed=seed)
-        fallback = exp12.Fallback(self.kwargs, self.env_cfg)
+        fallback = self.fallback
         fallback.reset()
         ctx, state, steps, done = None, None, [], False
         while not done:
@@ -120,7 +123,7 @@ class Collector:
         env = M.make_train_env(seed)
         env.reset(seed=seed)
         obs = restore_snapshot(env, src["snap"])
-        fallback = exp12.Fallback(self.kwargs, self.env_cfg)
+        fallback = self.fallback
         fallback.reset()
         G, disc, n, max_n = 0.0, 1.0, 0, 0.0
         ctx, ctx_before, status, u = solved, copy.deepcopy(src["ctx"]), status0, u0
