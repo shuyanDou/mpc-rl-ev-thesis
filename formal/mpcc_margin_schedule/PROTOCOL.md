@@ -109,9 +109,10 @@ Deferred (Shuyan 2026-10-06): test vehicles, other tracks.
 
 ### E3 Re-evaluation of the nominal-training runs
 
-- Runs: the 10 runs of `formal/mpcc_nominal_training/` (5 configurations x seeds 0, 1), 21
-  checkpoints each (steps 0-100 000), weights unchanged.
-- All 210 checkpoints on the 20 validation starts (4200 laps); per run, the checkpoint selected
+- Runs: the 10 runs of `formal/mpcc_nominal_training/` (5 configurations x seeds 0, 1), 20
+  checkpoints each (steps 5 000-100 000), weights unchanged. Step 0 has no checkpoint file; its
+  actor is the constant 0.10 in every run, which E1 drives.
+- All 200 checkpoints on the 20 validation starts (4000 laps); per run, the checkpoint selected
   under `pass_012`, the one selected under `pass_017`, the last checkpoint and the checkpoint
   selected by the original 5-start rule on the 60 test starts (at most 2400 laps).
 - Role: test-set numbers for the pair-supervision and entropy ablations; a check whether any
@@ -230,7 +231,7 @@ Policies and controls, all on the 60 test starts, each once, both rules reported
 | Part | Laps / runs | Estimate |
 |---|---|---|
 | E1 + E2 | 3520 laps | about 3 core-hours |
-| E3 | at most 6600 laps | about 5.5 core-hours |
+| E3 | at most 6400 laps | about 5.5 core-hours |
 | E4 | about 3900 branch rollouts + base laps + offline fits | about 4 core-hours |
 | E5a + E5b + E6 | 6 runs x 100 000 steps, 4 threads each | 8-9 h wall each |
 | E7 | about 2500 laps | about 2 core-hours |
@@ -274,5 +275,6 @@ Only `thesis-vm` (t2d-standard-16) exists now; `thesis-vm2` and `thesis-vm3` wer
 | 2026-10-06 | Protocol written; task = 0.12 m margin; E5b (no pair loss) added; 2 seeds wherever seeds apply; 20 validation starts; boxes E5 [0.105, 0.145], E6 [0.11, 0.14]; E5 backbone lr 3e-4, target entropy -2 per dimension; gate 0.65; SQP limit 200; runs on the VM; vehicle and track tests deferred | Shuyan |
 | 2026-10-06 | E4b added: E6 cannot reuse the existing pair data (0.17 m labels, continuation mu 0.1169, no peak \|n\| per branch) | Claude |
 | 2026-10-06 | E5 actor changed from the backbone alone to backbone + network residual (residual within +-0.01, network lr 1e-4, 10 inputs); entropy target -6 over 3 dimensions; E4b also supervises the E5 residual (gate G-b5); residual-off evaluation added to E7 with its reading fixed in advance | Shuyan |
+| 2026-10-06 | E3 uses 20 checkpoints per run (5 000-100 000): the nominal runs saved no step-0 checkpoint, and the step-0 actor equals the constant 0.10 of E1 (found while writing the code) | Claude |
 | 2026-10-06 | Seed decision rule left to Shuyan after the runs; a third seed may follow a split result | Shuyan |
 | 2026-10-06 | Machine rule: 16 + 8 cores (new VM from the image) only if the six training runs start together and no further run is needed; otherwise `thesis-vm` alone, 4 runs at a time | Shuyan |

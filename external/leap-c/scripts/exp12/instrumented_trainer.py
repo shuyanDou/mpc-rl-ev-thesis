@@ -144,6 +144,10 @@ class StateActorTrainer(SacFopTrainer):
     # with the off-track penalty (the sub-step |n| part lives in ExpTaskWrapper).
     fallback_is_failure: bool = False
     fallback_penalty: float = 0.0
+    # formal/mpcc_margin_schedule (2026-10-06): keyword arguments of the CURRENT-state actor
+    # call of an update (the one whose output feeds the actor and alpha losses). Empty = the
+    # old call. A schedule actor uses it to redraw its per-lap parameters at that call only.
+    current_state_pi_kwargs: dict = {}
 
     # ``risk`` deliberately has NO class-level default. ``Trainer`` is an ``nn.Module``, so
     # ``trainer.risk = RiskModel(...)`` stores the module in ``self._modules`` -- but a class
@@ -183,6 +187,15 @@ class StateActorTrainer(SacFopTrainer):
         factor = self.cfg.entropy_reward_bonus / self.entropy_norm
         q_target = q_next_min - alpha * log_p_z_next * factor
         return r[:, None] + self.cfg.gamma * (1 - done_for_value[:, None]) * q_target
+
+    def actor_critic_obs(self, o: torch.Tensor) -> torch.Tensor:
+        """Observation the critic sees in the ACTOR loss. Identity unless overridden.
+
+        formal/mpcc_margin_schedule: a schedule actor whose per-lap parameters are part of the
+        observation redraws them in the current-state call; the critic must then score the
+        redrawn values, not the ones stored in the replay.
+        """
+        return o
 
     def _log_scale(self) -> torch.Tensor:
         """9: log|d mu / d z| for the physical <-> box-normalised change of variables."""
@@ -362,7 +375,7 @@ class StateActorTrainer(SacFopTrainer):
                 if current:
                     # 15: the current state is the SAME time index, so the horizon must not shift.
                     with no_shift(self.pi.controller):
-                        pi_o = self.pi(o, ps_sol)
+                        pi_o = self.pi(o, ps_sol, **self.current_state_pi_kwargs)
                     batch_kkt = batch_kkt_stat(self.pi.controller, n_b)
                     both_active = simultaneous_active(pi_o.ctx, n_horizon)
                 else:
@@ -520,7 +533,7 @@ class StateActorTrainer(SacFopTrainer):
                 gq = ge = gr = None
                 pi_loss_value = risk_term_value = float('nan')
                 if train_actor and bool(actor_mask.any()):
-                    oa = o[actor_mask]
+                    oa = self.actor_critic_obs(o)[actor_mask]
                     q_pi = torch.cat(self.q(oa, pi_o.action[actor_mask]), dim=1)
                     min_q_pi = torch.min(q_pi, dim=1, keepdim=True).values
                     log_p_a = log_p[actor_mask]

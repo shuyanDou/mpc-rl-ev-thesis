@@ -711,7 +711,35 @@ defined there）。
 / How many seeds must meet the rule is decided by Shuyan after the runs; if one meets it and one
 does not, seed 2 may be run.
 
-### 5.1 改动记录 / Change log
+### 5.1 代码和开跑前检查 / Code and pre-launch checks (2026-10-06)
+
+**中文。** 代码在 `formal/mpcc_margin_schedule/`：`margin.py`（合格规则、20 个验证起点、调度规则、观测包装器、
+单圈）、`jobs.py`（分片任务）、`sweep.py`（E1/E2）、`reeval.py`（E3）、`pairs.py`（E4a/E4b）、`gate.py`
+（E4 门槛）、`actor.py`（E5 骨架 + 网络修正）、`train.py`（E5a/E5b/E6）、`evaluate.py`（E7）、`launch.sh`。
+exp12 加了三处向后兼容的接口（默认行为不变）：`ExpTaskWrapper.hard_n_max`、训练器的
+`current_state_pi_kwargs` 和 `actor_critic_obs()`、`PairDataset` 的 `obs_hi`/`obs_dims`。
+
+**English.** Code in `formal/mpcc_margin_schedule/`: `margin.py` (pass rules, 20 validation starts,
+schedule rule, observation wrapper, one lap), `jobs.py` (sharded jobs), `sweep.py` (E1/E2), `reeval.py`
+(E3), `pairs.py` (E4a/E4b), `gate.py` (E4 gates), `actor.py` (E5 backbone + residual), `train.py`
+(E5a/E5b/E6), `evaluate.py` (E7), `launch.sh`. Three backward-compatible hooks in exp12 (defaults keep the
+old behaviour): `ExpTaskWrapper.hard_n_max`, the trainer's `current_state_pi_kwargs` and
+`actor_critic_obs()`, and `obs_hi`/`obs_dims` in `PairDataset`.
+
+| 检查 Check | 机器 Machine | 结果 Result |
+|---|---|---|
+| `sweep --stage reconcile`：常数 0.10、0.1169、0.125 × 开发起点 3000、3001、3004，手工调度 (0.135, 0.115) × 6000、6001 / constants and hand schedule on development starts | laptop | 11/11 bitwise identical to the development laps (with the exp12 hooks in place) |
+| E5a 冒烟 smoke (900 steps, `ALLOW_DIRTY`, scratch output) | laptop | step-0 validation = constant 0.125 exactly (20/20 `pass_012`, 7.073 s, within-lap spread 0); actor and alpha updates from step 700 without error; 0.60 s/step |
+| E6 冒烟 smoke (800 steps) | laptop | step 0 = constant 0.125 (20/20, 7.073 s); 0.59 s/step |
+| E5b 起动检查 start check (300 steps) | laptop | finished; validations at steps 0 and 300 = constant 0.125 (20/20, 7.073 s; no actor update before step 700) |
+| 汇总代码 Aggregation code (sweep, E3 select/aggregate, pairs, E7 plan/aggregate) | laptop | run on synthetic records of the full job lists; the E7 worker drove one lap of every policy kind from the smoke checkpoints |
+| E3 与名义训练验证圈对照 / E3 against the nominal validation laps | laptop | global actor bitwise identical; a state actor differs by 6e-9 s (its MLP ran on the VM's AMD CPU in training, on the laptop's Intel CPU here), so E3 is compared only on the VM |
+
+E3 用每个运行 20 个检查点（5 000-100 000 步）：名义训练没有存第 0 步的检查点，第 0 步的 actor 就是 E1 里的常数
+0.10。/ E3 uses 20 checkpoints per run (steps 5 000-100 000): the nominal runs saved no step-0 checkpoint, and
+the step-0 actor is the constant 0.10 of E1.
+
+### 5.2 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
@@ -719,4 +747,5 @@ does not, seed 2 may be run.
 | 2026-10-06 | 加入 E4b：E6 重新采逐步成对数据 / E4b added: new per-step pairs for E6 | 原成对数据按 0.17 m 规则、续跑 μ 0.1169 算标签，记录里没有分支的最大 \|n\|，不能按 0.12 m 重算 / existing labels use the 0.17 m rule and continuation μ 0.1169 and store no peak \|n\| per branch, so they cannot be relabelled for 0.12 m |
 | 2026-10-06 | E5 actor 改为“骨架 + 网络修正”，E4b 同时监督 E5 的修正部分，E7 加“关掉修正”的版本 / E5 actor changed to backbone + network residual, E4b also supervises the E5 residual, residual-off version added to E7 | Shuyan：只用固定公式算 μ 跟导师讲不通，要有网络结构 / Shuyan: a μ from a fixed formula alone is hard to defend to the supervisor, a network is wanted |
 | 2026-10-06 | 机器规则（见上表）/ machine rule (see the table above) | Shuyan |
+| 2026-10-06 | E3 每个运行 20 个检查点（没有第 0 步）/ E3 with 20 checkpoints per run (no step 0) | 名义训练没有存第 0 步 / the nominal runs saved no step-0 checkpoint |
 

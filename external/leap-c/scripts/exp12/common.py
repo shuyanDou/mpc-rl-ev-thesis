@@ -412,6 +412,10 @@ class ExpTaskWrapper(gym.Wrapper):
         self._a_lat_steps = 0
         self._a_lat_penalty = 0.0
         self.hard_substep_failure = bool(HARD_SUBSTEP_FAILURE)
+        # formal/mpcc_margin_schedule (2026-10-06): the sub-step limit of this instance. The
+        # default is the module's HARD_N_MAX, so every existing caller is unchanged; a
+        # training env can be given a tighter limit (0.12 m) without touching evaluation envs.
+        self.hard_n_max = float(HARD_N_MAX)
 
     def reset(self, *, seed=None, options=None):
         self._steps = 0
@@ -432,7 +436,7 @@ class ExpTaskWrapper(gym.Wrapper):
         if timeout:
             reward = float(reward) - self.timeout_penalty
         max_abs_n = float(self.plant.max_abs_n)
-        if self.hard_substep_failure and not violation and max_abs_n > HARD_N_MAX:
+        if self.hard_substep_failure and not violation and max_abs_n > self.hard_n_max:
             # task1_r2: a sub-step excess is a failure exactly as in the acceptance gate.
             reward = float(reward) - float(self.env.unwrapped.cfg.reward.w_violation)
             violation, terminated, truncated, timeout = True, False, True, False

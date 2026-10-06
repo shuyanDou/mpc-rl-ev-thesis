@@ -55,6 +55,9 @@ class PairBatch:
     dmu: torch.Tensor
     dG: torch.Tensor
     weight: torch.Tensor
+    # formal/mpcc_margin_schedule (2026-10-06): observation of the HIGH branch when it differs
+    # from the low one (a per-lap parameter held in the observation). None = ``obs`` for both.
+    obs_hi: torch.Tensor | None = None
 
 
 class PairDataset:
@@ -67,7 +70,11 @@ class PairDataset:
         dtype: torch.dtype = torch.float32,
         seed: int = 0,
         h: float | None = None,
+        obs_dims: int | None = None,
     ) -> None:
+        """``obs_dims`` keeps only the first entries of every observation (a critic that sees
+        less than the records store). Records may carry ``obs_hi``, the high branch's own
+        observation; without it both branches use ``obs`` (every older file)."""
         self.path = Path(path)
         if not self.path.is_file():
             raise FileNotFoundError(self.path)
@@ -77,9 +84,12 @@ class PairDataset:
         if not records:
             raise ValueError(f"no pair records in {self.path}" + (f" at h={h}" if h else ""))
 
-        obs, u_lo, u_hi, dmu, dG, weight = [], [], [], [], [], []
+        obs, obs_hi, u_lo, u_hi, dmu, dG, weight = [], [], [], [], [], [], []
+        cut = (lambda x: x[:obs_dims]) if obs_dims is not None else (lambda x: x)
         for i, r in enumerate(records):
             o, lo, hi = _as_vector(r, "obs"), _as_vector(r, "u_lo"), _as_vector(r, "u_hi")
+            o_hi = _as_vector(r, "obs_hi") if "obs_hi" in r else o
+            o, o_hi = cut(o), cut(o_hi)
             if lo.shape != hi.shape:
                 raise ValueError(f"pair {i}: u_lo shape {lo.shape} != u_hi shape {hi.shape}")
             dm = float(r["mu_hi"]) - float(r["mu_lo"])
@@ -87,14 +97,15 @@ class PairDataset:
             w = float(r.get("weight", 1.0))
             if not (np.isfinite(dm) and dm > 0 and np.isfinite(dg) and np.isfinite(w) and w >= 0):
                 raise ValueError(f"pair {i}: invalid dmu={dm}, dG={dg}, weight={w}")
-            obs.append(o); u_lo.append(lo); u_hi.append(hi)
+            obs.append(o); obs_hi.append(o_hi); u_lo.append(lo); u_hi.append(hi)
             dmu.append(dm); dG.append(dg); weight.append(w)
 
-        if len({x.shape for x in obs}) != 1 or len({x.shape for x in u_lo}) != 1:
+        if len({x.shape for x in obs + obs_hi}) != 1 or len({x.shape for x in u_lo}) != 1:
             raise ValueError("pair observations/actions do not have a fixed shape")
         self.device, self.dtype = torch.device(device), dtype
         tensor = lambda x: torch.as_tensor(np.asarray(x), device=self.device, dtype=self.dtype)
         self.obs, self.u_lo, self.u_hi = tensor(obs), tensor(u_lo), tensor(u_hi)
+        self.obs_hi = tensor(obs_hi) if any("obs_hi" in r for r in records) else None
         self.dmu = tensor(dmu).reshape(-1, 1)
         self.dG = tensor(dG).reshape(-1, 1)
         self.weight = tensor(weight).reshape(-1, 1)
@@ -108,6 +119,8 @@ class PairDataset:
         """Append on-policy refresh records (task1_r2). Same validation as the file loader."""
         if not records:
             return 0
+        if getattr(self, "obs_hi", None) is not None:
+            raise NotImplementedError("refresh records carry no obs_hi; not supported here")
         obs, u_lo, u_hi, dmu, dG, weight = [], [], [], [], [], []
         for i, r in enumerate(records):
             o, lo, hi = _as_vector(r, "obs"), _as_vector(r, "u_lo"), _as_vector(r, "u_hi")
@@ -135,8 +148,12 @@ class PairDataset:
 
     def _batch(self, idx: torch.Tensor) -> PairBatch:
         idx = idx.to(self.device)
-        return PairBatch(*(x[idx] for x in
-                           (self.obs, self.u_lo, self.u_hi, self.dmu, self.dG, self.weight)))
+        batch = PairBatch(*(x[idx] for x in
+                            (self.obs, self.u_lo, self.u_hi, self.dmu, self.dG, self.weight)))
+        obs_hi = getattr(self, "obs_hi", None)
+        if obs_hi is not None:
+            batch.obs_hi = obs_hi[idx]
+        return batch
 
     def sample(self, n: int) -> PairBatch:
         if n <= 0:
@@ -176,7 +193,8 @@ def pair_predictions(
     differences is a different quantity when the active critic head switches between actions.
     """
     q_lo = torch.cat(critic(batch.obs, batch.u_lo), dim=1)
-    q_hi = torch.cat(critic(batch.obs, batch.u_hi), dim=1)
+    q_hi = torch.cat(critic(batch.obs if batch.obs_hi is None else batch.obs_hi,
+                            batch.u_hi), dim=1)
     pred = q_hi - q_lo
     pred_min = q_hi.min(dim=1, keepdim=True).values - q_lo.min(dim=1, keepdim=True).values
     target = batch.dG
