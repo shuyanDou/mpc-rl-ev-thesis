@@ -48,7 +48,8 @@ case $phase in
         done
         ;;
     e7)
-        shards e7 16 3G -- python -m formal.mpcc_margin_schedule.evaluate --stage run
+        # 6G: at 3G five shards were OOM-killed (a worker holds up to three controllers)
+        shards e7 16 6G -- python -m formal.mpcc_margin_schedule.evaluate --stage run
         ;;
     *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

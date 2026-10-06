@@ -16,7 +16,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 2 | 跟踪 NMPC 的 Q[0] 扫描 / Q[0] sweeps on the tracking NMPC | `formal/nmpc_q0_sweeps/` | 完成并已分析 / finished and analysed | Results §6.2.1 `sec:r_prize_nmpc` |
 | 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
-| 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | 已计划，协议已写，代码未写，未运行 / planned; protocol written, no code, nothing run | tbd |
+| 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
 
 ---
 
@@ -685,8 +685,7 @@ a network residual. The backbone learns one μ for straights and one for corners
 switches between them by a fixed curvature rule; a small network (10 inputs) adds a correction
 within ±0.01 at every step.
 
-**状态 Status (2026-10-06).** 只写了协议 `PROTOCOL.md`，还没有代码，没有运行。/ Protocol
-`PROTOCOL.md` written; no code yet, nothing run.
+**状态 Status.** 见 §5.3 末尾 / see the end of §5.3.
 
 **协议 Protocol.** `formal/mpcc_margin_schedule/PROTOCOL.md`（全部配置以它为准 / all settings are
 defined there）。
@@ -757,7 +756,8 @@ manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/
 | `e4_gate` (first try) | E4 gates | thesis-vm | 1 | 2026-10-06 ~04:42 | **failed** at once: the pair data was missing because the aggregation step had read the shards' `.log` files as shard folders (`jobs.load_stage` glob); moved to `stopped_2026-10-06_gate_no_pair_data/`; fixed in the next commit |
 | `e4_gate` | E4 gates, code `f6f9068` | thesis-vm | 1 | 2026-10-06 04:44 | finished: **G-a 0.530 FAIL** (pos 0.494, neg 0.567; train accuracy rose to ~0.70, hold-out stayed 0.43-0.55), G-b5 0.721 pass, G-b6 0.738 pass |
 | `e3test` | E3 30 selected/last/original checkpoints × 60 test starts = 1800 laps, code `f6f9068` | thesis-vm | 16 | 2026-10-06 04:45 | finished |
-| `e5b_seed0`, `e5b_seed1`, `e6_seed0`, `e6_seed1` | training, code `f6f9068`, 4 batch threads each | thesis-vm | — | 2026-10-06 ~04:58 | running. E5a not launched: G-a failed, Shuyan decides (protocol). Four runs, so no second VM (Shuyan's machine rule) |
+| `e5b_seed0`, `e5b_seed1`, `e6_seed0`, `e6_seed1` | training, code `f6f9068`, 4 batch threads each | thesis-vm | — | 2026-10-06 ~04:58 | finished 12:55-13:35; wall 7.97 / 8.07 / 8.62 / 8.43 h; selected step (`pass_012`, 20 val starts) 0 / 0 / 20 000 / 55 000. E5a not launched: G-a failed, Shuyan decides (protocol). Four runs, so no second VM (Shuyan's machine rule) |
+| `e7` | E7 plan (`--runs e5b_seed0,e5b_seed1,e6_seed0,e6_seed1`, 14 policies) × 60 test starts = 840 laps, code `4a6540e` | thesis-vm | 16 | 2026-10-06 13:17 | shards 05, 07, 08, 10, 15 **OOM-killed** at the 3 GB cap (a worker holds up to three controllers); moved to `stopped_2026-10-06_e7_oom/` and rerun from scratch with 6 GB (same job assignment); all 16 finished |
 
 ### 5.3 已有结果 / Results so far (2026-10-06)
 
@@ -773,6 +773,32 @@ E3 (`e3_summary/summary.json`), test `pass_012`: nominal α = 0 seed 1, step 45 
 seed 0/1 (steps 95 000/75 000): 60/60, 7.44 s; global μ seed 0/1 (55 000/35 000): 58/60 and 56/60, 7.23 s. The only E3
 checkpoint that beats `const_val_012` on validation is α = 0 seed 1 step 45 000; its paired test comparison is part of E7.
 
+E7（`e7_summary/summary.json`, `table.md`），测试 60 起点，`pass_012`，对 `const_val_012`（μ 0.1265，50/60，7.046 s）配对 /
+E7, test starts, `pass_012`, paired against `const_val_012`:
+
+| 策略 Policy | 合格 Pass | 圈时 Lap [s] | 圈时差 Lap diff [ms] (95 % CI) | McNemar p | 判据 Rule |
+|---|---|---|---|---|---|
+| e5b seed 0 / seed 1, selected = step 0 (= constant 0.125) | 59/60 | 7.074 | -27.8 [-28.3, -27.3] | 0.004 | no |
+| e5b seed 0, last | 35/60 | 7.252 | -206.1 | 0.006 | no |
+| e5b seed 1, last | 25/60 | 7.177 | -123.1 | < 0.001 | no |
+| e6 seed 0, selected 20 000 | 60/60 | 7.046 | -0.1 [-0.7, 0.5] | 0.002 | no (lap equal) |
+| e6 seed 0, last | 51/60 | 7.076 | -30.2 | 1.0 | no |
+| **e6 seed 1, selected 55 000** | 55/60 | 6.976 | **+70.0 [67.6, 73.4]** | 0.227 | **yes** |
+| e6 seed 1, last | 0/60 | — | — | < 0.001 | no |
+| **E3: nominal α = 0 seed 1, step 45 000** (the only E3 candidate) | 60/60 | 6.987 | **+58.8 [53.7, 64.2]** | 0.002 | **yes** |
+
+补充对照（不是预登记判据）/ Extra comparisons (not the registered rule), `pass_012`: α = 0 seed 1 step 45 000 against the
+hand schedule (0.135, 0.115) 60/60 vs 60/60, +21.8 ms [12.7, 31.8]; against the constant 0.125, +86.7 ms. e6 seed 1
+step 55 000 against the hand schedule 55/60 vs 60/60 (McNemar p 0.06), +31.4 ms [22.7, 40.9]. The validation-selected
+constant 0.1265 is a weak test baseline: its neighbours 0.1260, 0.1255, 0.1245 pass 60/60 on the test starts (7.064,
+7.073, 7.074 s); this is reported, not used to change the baseline.
+
+**状态 Status (2026-10-06 13:45 UTC).** E1-E4、E5b、E6、E7 完成，结果全部取回到
+`gce_results/thesis-vm/formal/mpcc_margin_schedule/`（2495 个文件，653 MB，与虚拟机一致），thesis-vm 已关机。E5a 未跑，
+等 Shuyan 决定；seed 规则等 Shuyan 决定（E6 是 1/2）。/ E1-E4, E5b, E6 and E7 finished, all results pulled to
+`gce_results/thesis-vm/formal/mpcc_margin_schedule/` (2495 files, 653 MB, same as the VM), thesis-vm stopped. E5a not
+run, Shuyan to decide; seed rule for Shuyan (E6 meets it in 1 of 2 seeds).
+
 ### 5.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -782,6 +808,7 @@ checkpoint that beats `const_val_012` on validation is α = 0 seed 1 step 45 000
 | 2026-10-06 | E5 actor 改为“骨架 + 网络修正”，E4b 同时监督 E5 的修正部分，E7 加“关掉修正”的版本 / E5 actor changed to backbone + network residual, E4b also supervises the E5 residual, residual-off version added to E7 | Shuyan：只用固定公式算 μ 跟导师讲不通，要有网络结构 / Shuyan: a μ from a fixed formula alone is hard to defend to the supervisor, a network is wanted |
 | 2026-10-06 | 机器规则（见上表）/ machine rule (see the table above) | Shuyan |
 | 2026-10-06 | E4 的 2 分片运行停掉，修正后用 5 分片重跑 / E4 2-shard runs stopped, rerun with 5 shards after the fix (`f4e7f55`) | 每次失败都重新编译回退求解器，太慢；结果不变 / the fallback solver recompiled at every failure, far too slow; results unchanged |
+| 2026-10-06 | E7 的 5 个分片内存超限，挪开后用 6 GB 重跑 / 5 E7 shards OOM-killed, moved aside and rerun with 6 GB | 每个进程最多 3 个控制器 / up to 3 controllers per worker |
 | 2026-10-06 | E7：被选中的第 0 步按常数 0.125 评估 / E7: a selected step 0 is evaluated as the constant 0.125 | 训练没有存第 0 步的检查点，第 0 步的策略就是初始常数 0.125；在跑任何 E7 圈之前决定 / no step-0 checkpoint is saved, the step-0 policy is the initial constant 0.125; decided before any E7 lap |
 | 2026-10-06 | E3 每个运行 20 个检查点（没有第 0 步）/ E3 with 20 checkpoints per run (no step 0) | 名义训练没有存第 0 步 / the nominal runs saved no step-0 checkpoint |
 
