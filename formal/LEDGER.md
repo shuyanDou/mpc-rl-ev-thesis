@@ -16,6 +16,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 2 | 跟踪 NMPC 的 Q[0] 扫描 / Q[0] sweeps on the tracking NMPC | `formal/nmpc_q0_sweeps/` | 完成并已分析 / finished and analysed | Results §6.2.1 `sec:r_prize_nmpc` |
 | 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
+| 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | 已计划，协议已写，代码未写，未运行 / planned; protocol written, no code, nothing run | tbd |
 
 ---
 
@@ -580,7 +581,10 @@ start 7000 has one solver failure and therefore one fallback, so it does not pas
 
 ### 3.9 未决事项 / Open items
 
-- Shuyan 确认 SQP 迭代上限 200 / Shuyan to confirm the SQP iteration limit of 200.
+- ~~Shuyan 确认 SQP 迭代上限 200 / Shuyan to confirm the SQP iteration limit of 200.~~ Shuyan 已确认
+  （2026-10-06）/ confirmed by Shuyan on 2026-10-06.
+- 在 0.12 m 规则下重新评估这 10 个运行，见 §5 的 E3 / re-evaluation of these 10 runs under the 0.12 m
+  rule is E3 of §5.
 - ~~seed 1 跑完后取回并补全本节运行表和结果 / pull the seed-1 runs when they finish and complete the run
   table and results above.~~ Done 2026-10-05 17:20 UTC.
 - 挑选的和最后的检查点在 60 个名义测试起点上评估；常数 μ 扫描（`fixed_mu_sweep`）和手工调度
@@ -666,3 +670,53 @@ never reads), plus the leap-c changes `logger.py` (`extrasaction="ignore"`), `tr
 | 2026-10-05 | batch solver threads = vCPUs instead of leap-c's 4 | Shuyan wants the run as fast as possible; each MPC in a batch is solved independently, so threads change only speed |
 | 2026-10-05 | **validation every 5000 steps** instead of 25 000 (`--val-freq 5000`, commit `91f5683`); first run stopped at step ~13 730 and restarted from 0 (Shuyan) | Shuyan wants to watch progress and decide whether to train the full 500 000 steps. There is no true resume (no buffer on disk), so the run restarted; validation uses its own env and the deterministic policy, so it does not change training. Costs ~100 validations of ~1 min |
 | 2026-10-05 | on `thesis-vm3` only: acados template `acados_solver.in.c` line 3052, batch-solve loop `#pragma omp parallel for` → `#pragma omp parallel for schedule(dynamic)` (original saved as `~/acados_solver.in.c.orig` on the VM; laptop acados untouched); recorded per run in `manifest.json` → `config.acados_batch_solve_pragma` | 12-15 % of every 256-problem batch hit the 200-iteration SQP cap (~0.3 s each, the rest ~6 iterations), and the leap-c retry fails again on almost all of them; with fixed chunks per thread the thread holding most hard problems sets the wall time. Dynamic: update 7.8 → 5.9 s at 8 threads; actor + critic weights after 8 updates bitwise identical (sha256 prefix `c60352a42eddc81f` both ways) |
+
+---
+
+## 5. MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin (`formal/mpcc_margin_schedule/`)
+
+**目的。** 在同一条赛道、名义车、同样 0.12 m 横向余量下，看 SAC-FOP 能否让 MPCC 比它自己的最好常数 μ
+更快。主方法是“调度骨架 + 网络修正”：骨架每圈学一个“直道 μ”和一个“弯道 μ”，一圈内按固定的曲率规则
+切换；一个小网络（10 个输入）在此基础上每步输出 ±0.01 以内的修正。
+
+**Purpose.** On the one track and the nominal car, at the same 0.12 m lateral margin, find out
+whether SAC-FOP makes the MPCC faster than its own best constant μ. Main method: a schedule backbone plus
+a network residual. The backbone learns one μ for straights and one for corners per lap and
+switches between them by a fixed curvature rule; a small network (10 inputs) adds a correction
+within ±0.01 at every step.
+
+**状态 Status (2026-10-06).** 只写了协议 `PROTOCOL.md`，还没有代码，没有运行。/ Protocol
+`PROTOCOL.md` written; no code yet, nothing run.
+
+**协议 Protocol.** `formal/mpcc_margin_schedule/PROTOCOL.md`（全部配置以它为准 / all settings are
+defined there）。
+
+**Shuyan 的决定 Decisions (2026-10-06).**
+
+| 项目 Item | 决定 Decision |
+|---|---|
+| 合格规则 Admissibility | 主规则 `pass_012`（每个子步 \|n\| ≤ 0.12 m），0.17 m 同时报告；MPCC 不加硬约束 / primary `pass_012` (\|n\| <= 0.12 m at every substep), 0.17 m reported too; no hard \|n\| constraint in the MPCC |
+| 验证起点 Validation starts | 7000-7019（20 个），原来是 5 个 / 7000-7019 (20), was 5 |
+| 实验 Experiments | E1 常数扫描、E2 手工调度、E3 已有 10 个运行重评、E4 成对数据和离线门槛、E5a 骨架 + 网络修正加成对监督、E5b 同上无成对监督（新增）、E6 网络 actor、E7 测试评估（每个 E5 策略另测关掉修正的版本）/ E1 constant sweep, E2 hand schedules, E3 re-evaluation of the 10 nominal runs, E4 pair data and offline gates, E5a backbone + network residual with pair loss, E5b without pair loss (added), E6 network actor, E7 test evaluation (every E5 policy also with the residual switched off) |
+| seed | 需要 seed 的地方都是 0、1 / 0 and 1 wherever seeds apply |
+| 取值范围 Boxes | E5 [0.105, 0.145]，E6 [0.11, 0.14] |
+| E5 网络修正 E5 residual | 修正范围 ±0.01，网络学习率 1e-4，10 个输入（n、航向误差、v、5 个曲率、本圈的 μ直 和 μ弯）/ residual within ±0.01, network lr 1e-4, 10 inputs (n, heading error, v, 5 curvatures, the lap's μ_s and μ_c) |
+| E5 学习率和熵 E5 lr and entropy | 骨架学习率 3e-4，目标熵每维 -2（3 维共 -6）/ backbone lr 3e-4, target entropy -2 per dimension (3 dimensions, -6 in total) |
+| E4 门槛 E4 gate | 留出成对数据平衡符号准确率 ≥ 0.65 / balanced sign accuracy >= 0.65 on hold-out pairs |
+| SQP 上限 SQP limit | 200 |
+| 机器 Machines | 正式运行都在 GCE 虚拟机上，笔记本只做冒烟测试。六个训练运行如果能同时开跑、之后也不需要再单独跑，就用镜像建一台 8 核虚拟机，16 + 8 核同时跑六个；否则不建，只用 16 核的 thesis-vm 每次跑 4 个 / all formal runs on the GCE VM, laptop for smoke tests only. If the six training runs can start together and no further run is needed, an 8-core VM is created from the image and the six run at once on 16 + 8 cores; otherwise no new VM, thesis-vm (16 cores) runs 4 at a time |
+| 暂缓 Deferred | 换车测试、换赛道检验 / test vehicles, other tracks |
+
+**未决 Open.** 几个 seed 满足才算正向，由 Shuyan 跑完后决定；如果一个满足、一个不满足，可能再跑 seed 2。
+/ How many seeds must meet the rule is decided by Shuyan after the runs; if one meets it and one
+does not, seed 2 may be run.
+
+### 5.1 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-06 | 协议写成 / protocol written | Shuyan 的决定，见上表 / Shuyan's decisions above |
+| 2026-10-06 | 加入 E4b：E6 重新采逐步成对数据 / E4b added: new per-step pairs for E6 | 原成对数据按 0.17 m 规则、续跑 μ 0.1169 算标签，记录里没有分支的最大 \|n\|，不能按 0.12 m 重算 / existing labels use the 0.17 m rule and continuation μ 0.1169 and store no peak \|n\| per branch, so they cannot be relabelled for 0.12 m |
+| 2026-10-06 | E5 actor 改为“骨架 + 网络修正”，E4b 同时监督 E5 的修正部分，E7 加“关掉修正”的版本 / E5 actor changed to backbone + network residual, E4b also supervises the E5 residual, residual-off version added to E7 | Shuyan：只用固定公式算 μ 跟导师讲不通，要有网络结构 / Shuyan: a μ from a fixed formula alone is hard to defend to the supervisor, a network is wanted |
+| 2026-10-06 | 机器规则（见上表）/ machine rule (see the table above) | Shuyan |
+
