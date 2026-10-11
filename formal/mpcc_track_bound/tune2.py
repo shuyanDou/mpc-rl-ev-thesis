@@ -3,6 +3,7 @@
     python -m formal.mpcc_track_bound.tune2 --stage reconcile                        # ~2 min
     python -m formal.mpcc_track_bound.tune2 --stage run --config z100_smooth_b0p10 --shard 0/4
     python -m formal.mpcc_track_bound.tune2 --stage select
+    python -m formal.mpcc_track_bound.tune2 --stage select_clean     # revised rule, 2026-10-12
 
 Slack weight 100 and tau_min 1e-3 (the best of the first round) with the MPC's own |n| bound at
 0.12 (control, identical to the first round's z100_smooth), 0.11, 0.10 and 0.09; constants
@@ -195,9 +196,58 @@ def select() -> None:
     print("selection:", json.dumps(selection, default=str))
 
 
+def select_clean() -> None:
+    """Revised platform rule (Shuyan 2026-10-12, after the second round failed the gate).
+
+    Per configuration: the clean ceiling = the largest mu such that every mu from 0.100 up to it
+    has 20/20 ``track_012`` laps; the best constant inside [0.100, ceiling]. Chosen: the fastest
+    such best constant; within 10 ms the lower mean wall time per lap, then the larger bound.
+    Writes ``tune2_revised/selection.json`` (the gate's ``tune2_summary`` is left as it was).
+    """
+    per = {}
+    for c in CONFIGS:
+        recs = load_stage(stage_name(c), jobs(c))
+        by_mu = {}
+        for r in recs:
+            by_mu.setdefault(r["job"]["mu"], []).append(r)
+        ceiling = None
+        for mu in MUS:
+            if all(r[RULE] for r in by_mu[mu]) and len(by_mu[mu]) == len(B.TUNE_STARTS):
+                ceiling = mu
+            else:
+                break
+        clean = [mu for mu in MUS if ceiling is not None and mu <= ceiling + 1e-9]
+        summ = {mu: B.summarise(by_mu[mu], RULE) for mu in clean}
+        best = min(clean, key=lambda mu: (B.selection_key(summ[mu]), mu)) if clean else None
+        cfg = B.parse_config(c)
+        per[c] = dict(config=c, n_bound=cfg["n_bound"] if cfg["n_bound"] is not None else 0.12,
+                      clean_ceiling=ceiling, best_mu=best,
+                      best_pass=summ[best]["pass_count"] if best else 0,
+                      best_lap=summ[best]["mean_lap_passed"] if best else float("inf"),
+                      wall_s_mean=float(np.mean([r["wall_s"] for mu in clean for r in by_mu[mu]])) if clean else float("inf"),
+                      first_failing_mu=next((mu for mu in MUS if ceiling is None or mu > ceiling), None))
+    top = min(per.values(), key=lambda s: s["best_lap"])
+    near = [s for s in per.values() if s["best_lap"] <= top["best_lap"] + LAP_TIE_S]
+    chosen = min(near, key=lambda s: (s["wall_s_mean"], -s["n_bound"]))
+    out = run_dir(B.EXPERIMENT, "tune2_revised")
+    selection = dict(chosen=chosen["config"], rule=RULE,
+                     reason=(f"revised rule: fastest best constant inside each configuration's contiguous "
+                             f"clean range from mu 0.100; {chosen['config']} ceiling {chosen['clean_ceiling']}, "
+                             f"best mu {chosen['best_mu']} {chosen['best_lap']:.4f} s"),
+                     controller_kwargs=B.controller_kwargs(chosen["config"]),
+                     mu_star_tune=chosen["best_mu"], best_pass=chosen["best_pass"],
+                     best_lap=chosen["best_lap"], clean_ceiling=chosen["clean_ceiling"], configs=per)
+    write_json(out / "selection.json", selection)
+    for c in CONFIGS:
+        s = per[c]
+        print(f"{c:20s} clean up to {s['clean_ceiling']}  best {s['best_mu']}  {s['best_lap']:.4f} s  "
+              f"wall {s['wall_s_mean']:.2f}")
+    print("chosen:", chosen["config"], "mu*", chosen["best_mu"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--stage", required=True, choices=("reconcile", "run", "select"))
+    parser.add_argument("--stage", required=True, choices=("reconcile", "run", "select", "select_clean"))
     parser.add_argument("--config", choices=CONFIGS)
     parser.add_argument("--shard", default="0/1")
     args = parser.parse_args()
@@ -209,6 +259,8 @@ def main() -> None:
                   dict(switches=switches, config=B.parse_config(args.config),
                        controller=B.controller_kwargs(args.config), mus=MUS, rule=RULE,
                        starts=B.TUNE_STARTS, hard_substep_failure=True))
+    elif args.stage == "select_clean":
+        select_clean()
     else:
         select()
 

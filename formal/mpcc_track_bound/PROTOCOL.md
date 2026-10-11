@@ -141,17 +141,31 @@ half-width; then phase 2 as planned.
 - Every lap now also records the fallback level used at each failed solve.
 - Output `tune2_summary/{summary.json, table.csv, selection.json}`.
 
+### Second-round result and the revised platform rule (Shuyan 2026-10-12, before any phase-2 lap)
+
+No configuration met the gate: every MPC bound has a clean mu ceiling (every mu from 0.100 up to
+it 20/20 inside 0.12 m: bound 0.12 to 0.185, 0.11 to 0.205, 0.10 to 0.250, 0.09 to 0.270); above
+it the laps leave the track between two nodes at the corner-D entry (s 7.8), with the pass count
+flipping between 0 and 20 from one mu to the next. Shuyan decided to run phase 2 on bound 0.10
+(Claude's recommendation). The rule that picks it, written after the second-round results and
+applied by `tune2 --stage select_clean`: per configuration the best constant inside its
+contiguous clean range from mu 0.100; the fastest such constant; within 10 ms the lower wall time,
+then the larger bound. Result: `z100_smooth_b0p10`, mu* = 0.25 (5.951 s, 20/20). Output
+`tune2_revised/selection.json`; the gate's `tune2_summary/selection.json` is kept as it was.
+
 ## Phase 2: the prize on the chosen platform (`prize.py`)
 
-`plan` reads only `tune2_summary/selection.json` (the second phase-1 round) and fixes:
+`plan` reads only `tune2_revised/selection.json` (the second phase-1 round, revised rule) and fixes:
 
 - Constants: 0.100-0.300 in steps of 0.005 (up to 0.350 if μ* >= 0.24), plus μ* +- 0.010 in
   steps of 0.001; every constant on the 20 validation and the 60 test starts.
 - Hand schedules: the development schedule rule unchanged (`margin.hand_schedule_policy`:
   mu = mu_s + (mu_c - mu_s) c_t from the curvature preview, rate limit 0.01 per step), on a
-  7 x 7 grid mu_s, mu_c in c + {-0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03}, c = μ* rounded to
+  7 x 7 grid mu_s, mu_c in c + {-0.06, -0.04, -0.02, 0, 0.02, 0.04, 0.06}, c = μ* rounded to
   0.005; validation starts only. If the selected pair lies on the grid edge, one ring is added
-  (offsets up to +-0.04, validation starts) and the selection is repeated once over all pairs.
+  (offsets +-0.08, validation starts) and the selection is repeated once over all pairs.
+  (Written as +-0.03 in steps of 0.01 when μ* was expected near 0.15; scaled on 2026-10-12, before
+  any phase-2 lap, to the same +-24 % of μ* = 0.25. The rate limit is unchanged.)
 - The selected pair is driven once on the test starts.
 - Fixed references on the test starts (reported, never selected):
 
@@ -196,4 +210,6 @@ laps of the selected pair.
 | 2026-10-11 | First phase-1 round: no feasible configuration; phase 2 not started (rule above) | protocol |
 | 2026-10-12 | Primary rule `track_012` (path only; solver failures reported, not counted), decided after the first-round results | Shuyan |
 | 2026-10-12 | Second phase-1 round: MPC-side bound 0.12/0.11/0.10/0.09 at slack weight 100, tau_min 1e-3; mu up to 0.35; criterion range [0.12, 0.30]; new argument `n_bound` (build time) | Shuyan (design proposed by Claude) |
-| 2026-10-12 | Phase 2 reads `tune2_summary`; fallback level recorded per lap | Claude |
+| 2026-10-12 | Phase 2 reads `tune2_summary` (superseded below); fallback level recorded per lap | Claude |
+| 2026-10-12 | Second round: no configuration met the gate; phase 2 runs on bound 0.10 under the revised platform rule above (`tune2_revised`), decided after the second-round results | Shuyan (Claude's recommendation) |
+| 2026-10-12 | Schedule grid scaled to +-0.06 in steps of 0.02 (ring +-0.08), before any phase-2 lap | Claude |

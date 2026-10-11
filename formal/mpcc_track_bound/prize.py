@@ -10,7 +10,7 @@ position-dependent mu over the best constant mu?
     python -m formal.mpcc_track_bound.prize --stage hand_test --shard 0/2    # selected schedule, test
     python -m formal.mpcc_track_bound.prize --stage aggregate                # tables and decision
 
-``plan`` reads only phase 1's second-round ``tune2_summary/selection.json`` (tune starts).
+``plan`` reads only phase 1's second-round ``tune2_revised/selection.json`` (tune starts).
 Primary rule ``bound.PRIMARY_RULE`` = ``track_012`` (Shuyan 2026-10-12); ``pass_012`` is reported. ``--smoke`` replaces
 every start set by tune starts 5000-5001 and is for code checks only (scratch output).
 """
@@ -37,10 +37,12 @@ from formal.mpcc_track_bound import bound as B
 from formal.mpcc_track_bound.jobs import load_stage, run_shard, write_json
 
 SMOKE = False
-GRID_OFFSETS = (-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03)
-RING_OFFSETS = (-0.04, -0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03, 0.04)
+# 2026-10-12, before any phase-2 lap: offsets scaled with mu* (0.25 instead of the ~0.15 the
+# protocol was written for; +-0.06 is the same +-24 % of mu* as +-0.03 was of 0.125).
+GRID_OFFSETS = (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06)
+RING_OFFSETS = (-0.08, -0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06, 0.08)
 PRIZE_MIN_MS = 20.0
-PLATFORM_SUMMARY = "tune2_summary"      # phase 1, second round (Shuyan 2026-10-12)
+PLATFORM_SUMMARY = "tune2_revised"      # phase 1, second round, revised rule (Shuyan 2026-10-12)
 
 # Fixed references on the test starts (reported, never selected). "old" = the current
 # platform (every earlier formal run), "new" = the platform chosen in phase 1.
