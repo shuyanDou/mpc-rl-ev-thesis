@@ -4,6 +4,7 @@
 #
 #   bash formal/mpcc_track_bound/launch.sh phase1          # 10 configurations x 2 shards
 #   bash formal/mpcc_track_bound/launch.sh phase1b CFG...  # step 1b: CFG with max_iter 400
+#   bash formal/mpcc_track_bound/launch.sh phase1r2        # second round: 4 MPC bounds x 4 shards
 #   bash formal/mpcc_track_bound/launch.sh phase2          # after `prize --stage plan`
 #   bash formal/mpcc_track_bound/launch.sh hand_ext        # only if select_hand asks for it
 #   bash formal/mpcc_track_bound/launch.sh hand_test       # after `prize --stage select_hand`
@@ -37,6 +38,11 @@ case $phase in
         for c in "$@"; do
             shards "tune_${c}_it400" 2 3G -- python -m formal.mpcc_track_bound.tune --stage run \
                 --config "${c}_it400"
+        done
+        ;;
+    phase1r2)   # second round (Shuyan 2026-10-12): slack weight 100, tau 1e-3, MPC bound 0.12/0.11/0.10/0.09
+        for c in z100_smooth z100_smooth_b0p11 z100_smooth_b0p10 z100_smooth_b0p09; do
+            shards "tune2_$c" 4 3G -- python -m formal.mpcc_track_bound.tune2 --stage run --config "$c"
         done
         ;;
     phase2)

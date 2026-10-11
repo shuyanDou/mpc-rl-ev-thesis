@@ -1,4 +1,6 @@
-"""Phase 1 of PROTOCOL.md: choose the MPCC platform (|n| slack weight, tau_min, SQP limit).
+"""Phase 1, first round, of PROTOCOL.md: choose the MPCC platform (|n| slack weight, tau_min).
+
+The second round (MPC-side bound tightening, track rule) is ``tune2.py``.
 
     python -m formal.mpcc_track_bound.tune --stage reconcile                       # ~1 min
     python -m formal.mpcc_track_bound.tune --stage run --config z100_smooth --shard 0/2
@@ -34,6 +36,7 @@ assert MUS[-1] == 0.3 and len(MUS) == 41
 CRITERION_RANGE = (0.12, 0.20)        # mu range of the exit and solver-failure criteria
 MAX_FAIL_FRACTION = 0.05
 LAP_TIE_S = 0.010
+ROUND1_RULE = "pass_012"              # the rule this round was registered and selected under
 
 
 def stage_name(config: str) -> str:
@@ -103,8 +106,8 @@ def config_summary(config: str, recs: list[dict]) -> dict:
     inside = [r for r in recs if lo - 1e-9 <= r["job"]["mu"] <= hi + 1e-9]
     exits = int(sum(r["exit_012"] for r in inside))
     fails = int(sum(r["solver_fail"] for r in inside))
-    best_mu = min(MUS, key=lambda mu: (B.selection_key(table[f"{mu:.4f}"][B.PRIMARY_RULE]), mu))
-    best = table[f"{best_mu:.4f}"][B.PRIMARY_RULE]
+    best_mu = min(MUS, key=lambda mu: (B.selection_key(table[f"{mu:.4f}"][ROUND1_RULE]), mu))
+    best = table[f"{best_mu:.4f}"][ROUND1_RULE]
     c = B.parse_config(config)
     return dict(
         config=config, n_slack_l1=c["n_slack_l1"], solver_profile=c["solver_profile"],

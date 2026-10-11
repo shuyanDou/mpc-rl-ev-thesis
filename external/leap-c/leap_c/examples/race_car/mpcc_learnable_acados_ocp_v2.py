@@ -60,6 +60,7 @@ def export_learnable_mpcc_v2_frenet_ocp(
     qp_tol: float | None = None,
     tau_min: float | None = None,
     n_slack_l1: float | None = None,
+    n_bound: float | None = None,
 ) -> AcadosOcp:
     """Build the validated OCP with its seven surviving weights parameterised.
 
@@ -77,6 +78,10 @@ def export_learnable_mpcc_v2_frenet_ocp(
     ``n_slack_l1`` sets the linear slack weight of the contouring bound ``|e_c| <= N_MAX``
     alone (``None`` = the shared ``COST_SCALE * 100`` of every soft constraint). The other four
     soft constraints and every quadratic slack weight keep their values.
+
+    ``n_bound`` is the MPC's own contouring bound ``|e_c| <= n_bound`` (``None`` = ``N_MAX_DEFAULT``,
+    the track half-width 0.12 m). A smaller value tightens the planned path only; the track and
+    every evaluation rule are unchanged.
     """
 
     ocp = AcadosOcp()
@@ -151,6 +156,7 @@ def export_learnable_mpcc_v2_frenet_ocp(
     ocp.constraints.idxbx = np.array([3])
 
     a_long, a_lat = define_a_long_a_lat_exprs(ocp.model.x[:6], vehicle_params)
+    n_max = N_MAX_DEFAULT if n_bound is None else float(n_bound)
     ocp.model.con_h_expr = ca.vertcat(
         a_long, a_lat, e_c, ocp.model.x[4], ocp.model.x[5]
     )
@@ -158,7 +164,7 @@ def export_learnable_mpcc_v2_frenet_ocp(
         [
             -ALONG_MAX_DEFAULT,
             -ALAT_MAX_DEFAULT,
-            -N_MAX_DEFAULT,
+            -n_max,
             THROTTLE_MIN_DEFAULT,
             DELTA_MIN_DEFAULT,
         ]
@@ -167,7 +173,7 @@ def export_learnable_mpcc_v2_frenet_ocp(
         [
             ALONG_MAX_DEFAULT,
             ALAT_MAX_DEFAULT,
-            N_MAX_DEFAULT,
+            n_max,
             THROTTLE_MAX_DEFAULT,
             DELTA_MAX_DEFAULT,
         ]

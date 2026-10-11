@@ -10,7 +10,8 @@ position-dependent mu over the best constant mu?
     python -m formal.mpcc_track_bound.prize --stage hand_test --shard 0/2    # selected schedule, test
     python -m formal.mpcc_track_bound.prize --stage aggregate                # tables and decision
 
-``plan`` reads only phase 1's ``tune_summary/selection.json`` (tune starts). ``--smoke`` replaces
+``plan`` reads only phase 1's second-round ``tune2_summary/selection.json`` (tune starts).
+Primary rule ``bound.PRIMARY_RULE`` = ``track_012`` (Shuyan 2026-10-12); ``pass_012`` is reported. ``--smoke`` replaces
 every start set by tune starts 5000-5001 and is for code checks only (scratch output).
 """
 
@@ -39,6 +40,7 @@ SMOKE = False
 GRID_OFFSETS = (-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03)
 RING_OFFSETS = (-0.04, -0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03, 0.04)
 PRIZE_MIN_MS = 20.0
+PLATFORM_SUMMARY = "tune2_summary"      # phase 1, second round (Shuyan 2026-10-12)
 
 # Fixed references on the test starts (reported, never selected). "old" = the current
 # platform (every earlier formal run), "new" = the platform chosen in phase 1.
@@ -66,7 +68,7 @@ def plan_path() -> Path:
 
 
 def plan() -> None:
-    sel = json.loads((run_dir(B.EXPERIMENT, "tune_summary") / "selection.json").read_text())
+    sel = json.loads((run_dir(B.EXPERIMENT, PLATFORM_SUMMARY) / "selection.json").read_text())
     if sel.get("chosen") is None:
         raise SystemExit(f"phase 1 chose no platform: {sel.get('reason')}")
     mu_star = float(sel["mu_star_tune"])
@@ -172,7 +174,7 @@ class ReferenceWorker:
             kw["mu_bounds"] = tuple(kw["mu_bounds"])
             if platform == "new":   # the actor's own box and anchor, the chosen platform's solver
                 new = load_plan()["controller_kwargs"]
-                for k in ("solver_profile", "tol", "nlp_solver_max_iter", "n_slack_l1"):
+                for k in ("solver_profile", "tol", "nlp_solver_max_iter", "n_slack_l1", "n_bound"):
                     if k in new:
                         kw[k] = new[k]
             self.kwargs = kw

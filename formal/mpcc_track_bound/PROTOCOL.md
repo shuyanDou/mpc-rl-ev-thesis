@@ -69,8 +69,8 @@ test starts 8000-8059, the vehicle starts 9000-9009 and the pair-data seeds 1000
 
 | Rule | Definition | Role |
 |---|---|---|
-| `pass_012` | lap completed; \|n\| <= 0.12 m at every substep; no solver failure; no fallback; no timeout; never v < 0 | primary (selection, decision) |
-| `track_012` | lap completed; \|n\| <= 0.12 m at every substep; no timeout; never v < 0 (solver failures allowed) | secondary, reported next to `pass_012` |
+| `pass_012` | lap completed; \|n\| <= 0.12 m at every substep; no solver failure; no fallback; no timeout; never v < 0 | primary in the first phase-1 round; reported throughout |
+| `track_012` | lap completed; \|n\| <= 0.12 m at every substep; no timeout; never v < 0 (solver failures allowed: the fallback takes over that step) | **primary from the second phase-1 round on (Shuyan 2026-10-12)** |
 
 Every lap also records whether it left 0.12 m (`exit_012`, with the arc length of the first
 exit) and whether any solve failed (`solver_fail`, with the acados status and arc length).
@@ -112,9 +112,38 @@ time; ties go to the smaller μ (or the smaller pair).
 - Output: `tune_summary/{summary.json, table.csv, selection.json}`; `selection.json` holds the
   chosen configuration, its controller settings and its best tune constant μ*.
 
+## Phase 1, second round: the MPC-side bound (`tune2.py`, Shuyan 2026-10-12)
+
+Result of the first round (LEDGER §6.3): no configuration was feasible. With slack weight >= 30
+and tau_min 1e-3 no lap left 0.12 m at a control-step end; every remaining exit happened between
+two 0.1 s shooting nodes (substep |n| 0.13-0.167 m, at s 7.8 and 2.0-2.1), at mu 0.190 and mu >=
+0.205. A laptop diagnostic with the MPC's bound lowered at run time (0.10/0.09/0.08, tune starts
+5000-5004) kept all 105 laps inside 0.12 m.
+
+Shuyan's decisions after the first round: the primary rule judges the path only (`track_012`);
+solver failures are reported, not counted; the MPC's own |n| bound is tightened below the track
+half-width; then phase 2 as planned.
+
+- New code argument `n_bound` (MPC-side bound of |e_c| = |n|; `None` = 0.12) in
+  `export_learnable_mpcc_v2_frenet_ocp`, passed by `exp12.ExperimentPlanner`, library suffix
+  `_nb<value>`. It must be set when the OCP is built: the feasible initializer and the warm-start
+  shifter (`mpcc_initializer_v2.py`, `mpcc_warmstart_v2.py`) read the built bound (a run-time
+  `constraints_set` changes the solver but not them; 0.3 ms lap difference in the reconcile).
+- Configurations: slack weight 100, tau_min 1e-3 (`smooth`), SQP limit 200, MPC bound 0.12
+  (control, the first round's `z100_smooth`), 0.11, 0.10, 0.09.
+- Constants 0.100-0.350 in steps of 0.005 (51), tune starts 5000-5019: 4080 laps.
+- Reconcile: the control reproduces a first-round lap bitwise; with bound 0.10 no control step
+  ends beyond 0.10 m. `select` also counts how many control laps repeat the first round bitwise.
+- Feasible: no lap fails `track_012` for mu in [0.12, 0.30] (37 constants x 20 starts = 740 laps per
+  configuration). Choice among the feasible: most `track_012` laps of the best constant, then
+  the fastest best constant (`track_012`, all 51 mu); within 10 ms: the lowest mean wall time per
+  lap over the range, then the larger bound. No feasible configuration: stop, Shuyan decides.
+- Every lap now also records the fallback level used at each failed solve.
+- Output `tune2_summary/{summary.json, table.csv, selection.json}`.
+
 ## Phase 2: the prize on the chosen platform (`prize.py`)
 
-`plan` reads only `tune_summary/selection.json` and fixes:
+`plan` reads only `tune2_summary/selection.json` (the second phase-1 round) and fixes:
 
 - Constants: 0.100-0.300 in steps of 0.005 (up to 0.350 if μ* >= 0.24), plus μ* +- 0.010 in
   steps of 0.001; every constant on the 20 validation and the 60 test starts.
@@ -138,8 +167,9 @@ Statistics as in `mpcc_margin_schedule` (`evaluate.paired`): pass counts with Wi
 intervals, exact McNemar test, lap-time difference paired over the starts admissible for
 both, bootstrap 95 % interval (10 000 resamples, seed 20261006).
 
-Decision (both conditions on the test starts, `pass_012`, selected schedule against the
-validation-selected constant):
+Decision (on the test starts, under the primary rule `track_012` from 2026-10-12, selected
+schedule against the validation-selected constant; selections on validation also use
+`track_012`; `pass_012` is reported next to every number):
 
 - prize: admissible laps >= those of the constant minus 1, the lower bound of the 95 %
   interval of the paired difference > 0, and the mean paired gain >= 20 ms;
@@ -163,3 +193,7 @@ laps of the selected pair.
 | Date | Change | By |
 |---|---|---|
 | 2026-10-11 | Protocol written before any formal lap | Claude, under Shuyan's instruction |
+| 2026-10-11 | First phase-1 round: no feasible configuration; phase 2 not started (rule above) | protocol |
+| 2026-10-12 | Primary rule `track_012` (path only; solver failures reported, not counted), decided after the first-round results | Shuyan |
+| 2026-10-12 | Second phase-1 round: MPC-side bound 0.12/0.11/0.10/0.09 at slack weight 100, tau_min 1e-3; mu up to 0.35; criterion range [0.12, 0.30]; new argument `n_bound` (build time) | Shuyan (design proposed by Claude) |
+| 2026-10-12 | Phase 2 reads `tune2_summary`; fallback level recorded per lap | Claude |

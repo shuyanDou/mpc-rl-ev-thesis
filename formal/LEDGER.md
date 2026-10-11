@@ -747,8 +747,6 @@ manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| reconcile (VM) | `tune --stage reconcile` after the push of `01ae059` | thesis-vm | 1 | 2026-10-11 16:43 | 3/3 bitwise identical |
-| `tune_<config>` x 10 | phase 1: 10 configurations (n slack weight 0.1/10/30/100/1000 x smooth/tight, SQP limit 200) x 41 constants (0.100-0.300) x 20 tune starts (5000-5019) = 8200 laps, code `01ae059` | thesis-vm (16 cores, 20 single-threaded jobs) | 2 per configuration | 2026-10-11 16:44 | finished 17:22 (20/20 shards); `tune --stage select` on the VM: **no configuration feasible, none free of exits -> phase 2 not started, Shuyan decides (protocol)**; pulled to `gce_results/thesis-vm/formal/mpcc_track_bound/` (8200 laps); thesis-vm stopped |
 | `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | finished |
 | `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | finished; the 1000 laps on starts 7000-7004 are bitwise identical to the nominal training's own validation laps |
 | `pairs_a` (2 shards) | E4a 1200 seeds (10000-11199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped** ~04:02 after 110 pairs (a and b together): every new `Fallback` compiled its solver at the first failure of each lap and branch (20-40 s each); moved to `stopped_2026-10-06_pairs_fallback_recompile/`, not used |
@@ -860,6 +858,9 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
+| reconcile (VM) | `tune --stage reconcile` after the push of `01ae059` | thesis-vm | 1 | 2026-10-11 16:43 | 3/3 bitwise identical |
+| `tune_<config>` x 10 | phase 1: 10 configurations (n slack weight 0.1/10/30/100/1000 x smooth/tight, SQP limit 200) x 41 constants (0.100-0.300) x 20 tune starts (5000-5019) = 8200 laps, code `01ae059` | thesis-vm (16 cores, 20 single-threaded jobs) | 2 per configuration | 2026-10-11 16:44 | finished 17:22 (20/20 shards); `tune --stage select` on the VM: **no configuration feasible, none free of exits -> phase 2 not started, Shuyan decides (protocol)**; pulled to `gce_results/thesis-vm/formal/mpcc_track_bound/` (8200 laps); thesis-vm stopped |
+| reconcile 2 (laptop) | `tune2 --stage reconcile`: control z100_smooth reproduces a first-round lap bitwise; build-time bound 0.10 holds (step-end max \|n\| 0.0855); run-time-set bound differs by 0.3 ms because the initializer and warm-start shifter read the built bound (info) | laptop | 1 | 2026-10-12 | 2/2 passed |
 
 ### 6.3 结果 / Results
 
@@ -895,3 +896,6 @@ failed, e.g. bound 0.10 at mu 0.19 and 0.22); bound 0.10, mu 0.25: 5/5, 5.955 s.
 |---|---|---|
 | 2026-10-11 | 协议写成，阶段 0 决定（新分支、新目录、新测试起点 8100-8159）/ protocol written, phase-0 decisions (new branch, new folder, new test starts 8100-8159) | Shuyan 指示执行阶段 0-2 / Shuyan's instruction to run phases 0-2 |
 | 2026-10-11 | 阶段 1 结果：没有可行配置，按协议停止，阶段 2 未启动，等 Shuyan 决定 / phase 1: no feasible configuration, stopped per protocol, phase 2 not started, Shuyan decides | 协议规则 / protocol rule |
+| 2026-10-12 | Shuyan 决定：主规则改为只看轨迹（track_012：跑完、每个子步 \|n\| ≤ 0.12、不超时、不倒车），求解失败只报告；补跑阶段 1 第二轮（罚款 100、tau 0.001，MPC 内部边界 0.12/0.11/0.10/0.09，mu 0.10-0.35）；然后做阶段 2 / Shuyan: primary rule track_012 (path only), solver failures reported; phase 1 second round (weight 100, tau 1e-3, MPC bound 0.12/0.11/0.10/0.09, mu 0.10-0.35); then phase 2 | 第一轮出界都发生在节点之间，诊断显示收紧 MPC 边界可消除 / first-round exits were all between nodes; tightening the MPC bound removed them in a diagnostic |
+| 2026-10-12 | 新参数 `n_bound`（编译时设定，库名后缀 `_nb<值>`），每圈记录回退层级 / new argument `n_bound` (build time, suffix `_nb<value>`), fallback level recorded per lap | 初始猜测和移位按编译时边界计算 / initializer and shifter read the built bound |
+| 2026-10-12 | §6.2 的两行（虚拟机对账、阶段 1 第一轮）此前被误写进 §5.2 的表格，已移回 / the two §6.2 rows (VM reconcile, first phase-1 round) had been written into the §5.2 table by mistake; moved back | 两张表的表头相同，脚本替换了第一处 / identical table headers, the edit script matched the first one |

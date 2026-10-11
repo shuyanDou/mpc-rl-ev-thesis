@@ -31,7 +31,10 @@ SPLITS = {"tune": TUNE_STARTS, "val": VALIDATION_STARTS, "test": TEST_STARTS}
 
 N_MAX = 0.12
 RULES = ("pass_012", "track_012")
-PRIMARY_RULE = "pass_012"
+# Shuyan 2026-10-12, after the first phase-1 round: the primary rule judges the car's path only
+# (track_012); pass_012 (no solver failure, no fallback) is still reported. The first phase-1
+# round was selected under pass_012 (tune.py keeps that rule for its own summary).
+PRIMARY_RULE = "track_012"
 
 # ------------------------------------------------------------------- configurations
 
@@ -40,20 +43,25 @@ Z_VALUES = (10.0, 30.0, 100.0, 1000.0)
 BASE_MAX_ITER = P.SQP_MAX_ITER                   # 200
 
 
-def config_name(z: float | None, profile: str, max_iter: int = BASE_MAX_ITER) -> str:
-    """'z0p1_smooth' (z None = the current platform's 0.1), 'z100_tight', 'z30_smooth_it400'."""
+def config_name(z: float | None, profile: str, max_iter: int = BASE_MAX_ITER,
+                bound: float | None = None) -> str:
+    """'z0p1_smooth' (z None = the current platform's 0.1), 'z100_tight', 'z30_smooth_it400',
+    'z100_smooth_b0p10' (MPC-side |n| bound 0.10; None = 0.12, the track half-width)."""
     ztxt = "0p1" if z is None else f"{z:g}".replace(".", "p")
     name = f"z{ztxt}_{profile}"
+    if bound is not None:
+        name += "_b" + f"{bound:.2f}".replace(".", "p")
     return name if max_iter == BASE_MAX_ITER else f"{name}_it{max_iter}"
 
 
 def parse_config(name: str) -> dict:
-    m = re.fullmatch(r"z([0-9p]+)_(smooth|tight)(?:_it(\d+))?", name)
+    m = re.fullmatch(r"z([0-9p]+)_(smooth|tight)(?:_b([0-9p]+))?(?:_it(\d+))?", name)
     if m is None:
         raise ValueError(f"not a configuration name: {name}")
     z = None if m.group(1) == "0p1" else float(m.group(1).replace("p", "."))
-    return dict(name=name, n_slack_l1=z, solver_profile=m.group(2),
-                max_iter=int(m.group(3)) if m.group(3) else BASE_MAX_ITER)
+    bound = None if m.group(3) is None else float(m.group(3).replace("p", "."))
+    return dict(name=name, n_slack_l1=z, solver_profile=m.group(2), n_bound=bound,
+                max_iter=int(m.group(4)) if m.group(4) else BASE_MAX_ITER)
 
 
 CURRENT = config_name(None, "smooth")            # the platform of every earlier formal run
@@ -72,6 +80,8 @@ def controller_kwargs(config: dict | str, **overrides) -> dict:
     kw["tol"] = exp12.SOLVER_PROFILES[c["solver_profile"]]["tol_stat"]
     if c["n_slack_l1"] is not None:
         kw["n_slack_l1"] = float(c["n_slack_l1"])
+    if c.get("n_bound") is not None:
+        kw["n_bound"] = float(c["n_bound"])
     kw.update(overrides)
     return kw
 
@@ -90,6 +100,10 @@ def lap_record(result: dict, rows: list[dict], seed: int) -> dict:
     rec["exit_s"] = float(out[0]["x0"]) if out else None
     rec["fail_s"] = [round(float(r["x0"]), 3) for r in rows if r["status"] != 0]
     rec["fail_status"] = [int(r["status"]) for r in rows if r["status"] != 0]
+    # 2026-10-12: which fallback level took over at each failed step (default_mu re-solve,
+    # previous plan, emergency brake); P.lap_record drops the dict, so it is kept here.
+    rec["fallback_types"] = {str(k): int(v) for k, v in result.get("fallback_types", {}).items()}
+    rec["fallback_levels"] = [str(r["fallback_type"]) for r in rows if r.get("fallback_used")]
     return rec
 
 
