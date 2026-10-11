@@ -862,7 +862,7 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 | `tune_<config>` x 10 | phase 1: 10 configurations (n slack weight 0.1/10/30/100/1000 x smooth/tight, SQP limit 200) x 41 constants (0.100-0.300) x 20 tune starts (5000-5019) = 8200 laps, code `01ae059` | thesis-vm (16 cores, 20 single-threaded jobs) | 2 per configuration | 2026-10-11 16:44 | finished 17:22 (20/20 shards); `tune --stage select` on the VM: **no configuration feasible, none free of exits -> phase 2 not started, Shuyan decides (protocol)**; pulled to `gce_results/thesis-vm/formal/mpcc_track_bound/` (8200 laps); thesis-vm stopped |
 | reconcile 2 (laptop) | `tune2 --stage reconcile`: control z100_smooth reproduces a first-round lap bitwise; build-time bound 0.10 holds (step-end max \|n\| 0.0855); run-time-set bound differs by 0.3 ms because the initializer and warm-start shifter read the built bound (info) | laptop | 1 | 2026-10-12 | 2/2 passed |
 | reconcile 2 (VM) | `tune2 --stage reconcile` after the push of `003e40b` | thesis-vm | 1 | 2026-10-11 22:35 | 2/2 passed, same numbers as the laptop |
-| `tune2_<config>` x 4 | phase 1 second round: slack weight 100, tau_min 1e-3, MPC bound 0.12 (control) / 0.11 / 0.10 / 0.09 x 51 constants (0.100-0.350) x 20 tune starts = 4080 laps, primary rule track_012, code `003e40b` | thesis-vm (16 single-threaded jobs) | 4 per configuration | 2026-10-11 22:36 | running |
+| `tune2_<config>` x 4 | phase 1 second round: slack weight 100, tau_min 1e-3, MPC bound 0.12 (control) / 0.11 / 0.10 / 0.09 x 51 constants (0.100-0.350) x 20 tune starts = 4080 laps, primary rule track_012, code `003e40b` | thesis-vm (16 single-threaded jobs) | 4 per configuration | 2026-10-11 22:36 | finished ~22:58 (16/16 shards); `tune2 --stage select` on the VM: control repeats the first round 820/820 bitwise; **no configuration without track failures in mu 0.12-0.30 -> phase 2 not started, Shuyan decides (protocol)**; pulled; thesis-vm stopped |
 
 ### 6.3 结果 / Results
 
@@ -892,6 +892,19 @@ z100_smooth with the MPC's |n| bound set at run time to 0.10 / 0.09 / 0.08, mu 0
 5000-5004: 0 exits in 105 laps (max |n| <= 0.101 m); solver failures then decide the pass count (whole mu values 5/5
 failed, e.g. bound 0.10 at mu 0.19 and 0.22); bound 0.10, mu 0.25: 5/5, 5.955 s.
 
+**阶段 1 第二轮 / Phase 1, second round** (`tune2_summary/`; slack weight 100, tau_min 1e-3; tune starts 5000-5019;
+rule track_012). Every exit is at s 7.8 (corner D entry) and between two nodes (0 step-end exits in 4080 laps) /
+所有出界都在 s 7.8（弯 D 入口），且都在两个节点之间：
+
+| MPC 边界 MPC bound | mu 0.12-0.30 的出界圈 exits | 从 0.10 起连续零出界到 clean up to mu | 其中最快常数 fastest clean constant | 失败求解 failed solves | 回退层级 fallback levels |
+|---|---|---|---|---|---|
+| 0.12 (control) | 420 | 0.185 | 0.185, 6.452 s | 140/78669 (0.18 %) | level 1: 139, previous plan: 1 |
+| 0.11 | 252 | 0.205 | 0.200, 6.322 s | 166/79893 (0.21 %) | level 1: 164, previous plan: 2 |
+| 0.10 | 158 | 0.250 | 0.250, 5.951 s | 209/80837 (0.26 %) | level 1: 208, previous plan: 1 |
+| 0.09 | 26 | 0.270 | 0.270, 6.195 s | 260/82317 (0.32 %) | level 1: 260 |
+
+Above each ceiling the pass count flips between 0 and 20 from one mu to the next / 超过上限后合格数在 0 和 20 之间跳。
+
 ### 6.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -901,3 +914,4 @@ failed, e.g. bound 0.10 at mu 0.19 and 0.22); bound 0.10, mu 0.25: 5/5, 5.955 s.
 | 2026-10-12 | Shuyan 决定：主规则改为只看轨迹（track_012：跑完、每个子步 \|n\| ≤ 0.12、不超时、不倒车），求解失败只报告；补跑阶段 1 第二轮（罚款 100、tau 0.001，MPC 内部边界 0.12/0.11/0.10/0.09，mu 0.10-0.35）；然后做阶段 2 / Shuyan: primary rule track_012 (path only), solver failures reported; phase 1 second round (weight 100, tau 1e-3, MPC bound 0.12/0.11/0.10/0.09, mu 0.10-0.35); then phase 2 | 第一轮出界都发生在节点之间，诊断显示收紧 MPC 边界可消除 / first-round exits were all between nodes; tightening the MPC bound removed them in a diagnostic |
 | 2026-10-12 | 新参数 `n_bound`（编译时设定，库名后缀 `_nb<值>`），每圈记录回退层级 / new argument `n_bound` (build time, suffix `_nb<value>`), fallback level recorded per lap | 初始猜测和移位按编译时边界计算 / initializer and shifter read the built bound |
 | 2026-10-12 | §6.2 的两行（虚拟机对账、阶段 1 第一轮）此前被误写进 §5.2 的表格，已移回 / the two §6.2 rows (VM reconcile, first phase-1 round) had been written into the §5.2 table by mistake; moved back | 两张表的表头相同，脚本替换了第一处 / identical table headers, the edit script matched the first one |
+| 2026-10-12 | 阶段 1 第二轮：仍没有可行配置（每种边界都有速度上限，出界全在弯 D 入口的节点之间），按协议停止，等 Shuyan 决定 / second round: still no feasible configuration (each bound has a mu ceiling, exits between nodes at the corner-D entry); stopped per protocol | 协议规则 / protocol rule |
