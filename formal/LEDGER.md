@@ -863,6 +863,8 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 | reconcile 2 (laptop) | `tune2 --stage reconcile`: control z100_smooth reproduces a first-round lap bitwise; build-time bound 0.10 holds (step-end max \|n\| 0.0855); run-time-set bound differs by 0.3 ms because the initializer and warm-start shifter read the built bound (info) | laptop | 1 | 2026-10-12 | 2/2 passed |
 | reconcile 2 (VM) | `tune2 --stage reconcile` after the push of `003e40b` | thesis-vm | 1 | 2026-10-11 22:35 | 2/2 passed, same numbers as the laptop |
 | `tune2_<config>` x 4 | phase 1 second round: slack weight 100, tau_min 1e-3, MPC bound 0.12 (control) / 0.11 / 0.10 / 0.09 x 51 constants (0.100-0.350) x 20 tune starts = 4080 laps, primary rule track_012, code `003e40b` | thesis-vm (16 single-threaded jobs) | 4 per configuration | 2026-10-11 22:36 | finished ~22:58 (16/16 shards); `tune2 --stage select` on the VM: control repeats the first round 820/820 bitwise; **no configuration without track failures in mu 0.12-0.30 -> phase 2 not started, Shuyan decides (protocol)**; pulled; thesis-vm stopped |
+| `tune2 --stage select_clean` + `prize --stage plan` (VM) | revised platform rule -> z100_smooth_b0p10, mu* 0.25; plan: 67 constants (0.100-0.350 + 0.240-0.260 by 0.001), schedule grid 7x7 on 0.19-0.31, code `21e727b` | thesis-vm | 1 | 2026-10-11 23:19 | done |
+| `const`, `hand_val`, `ref_*` | phase 2: 67 constants x (20 val + 60 test) = 5360 laps (10 shards); 49 schedules x 20 val = 980 laps (4 shards); 6 references x 60 test = 360 laps (1 job each); primary rule track_012; code `21e727b` | thesis-vm (20 single-threaded jobs) | 10 + 4 + 6 | 2026-10-11 23:20 | running |
 
 ### 6.3 结果 / Results
 
