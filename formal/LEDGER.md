@@ -864,7 +864,7 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 | reconcile 2 (VM) | `tune2 --stage reconcile` after the push of `003e40b` | thesis-vm | 1 | 2026-10-11 22:35 | 2/2 passed, same numbers as the laptop |
 | `tune2_<config>` x 4 | phase 1 second round: slack weight 100, tau_min 1e-3, MPC bound 0.12 (control) / 0.11 / 0.10 / 0.09 x 51 constants (0.100-0.350) x 20 tune starts = 4080 laps, primary rule track_012, code `003e40b` | thesis-vm (16 single-threaded jobs) | 4 per configuration | 2026-10-11 22:36 | finished ~22:58 (16/16 shards); `tune2 --stage select` on the VM: control repeats the first round 820/820 bitwise; **no configuration without track failures in mu 0.12-0.30 -> phase 2 not started, Shuyan decides (protocol)**; pulled; thesis-vm stopped |
 | `tune2 --stage select_clean` + `prize --stage plan` (VM) | revised platform rule -> z100_smooth_b0p10, mu* 0.25; plan: 67 constants (0.100-0.350 + 0.240-0.260 by 0.001), schedule grid 7x7 on 0.19-0.31, code `21e727b` | thesis-vm | 1 | 2026-10-11 23:19 | done |
-| `const`, `hand_val`, `ref_*` | phase 2: 67 constants x (20 val + 60 test) = 5360 laps (10 shards); 49 schedules x 20 val = 980 laps (4 shards); 6 references x 60 test = 360 laps (1 job each); primary rule track_012; code `21e727b` | thesis-vm (20 single-threaded jobs) | 10 + 4 + 6 | 2026-10-11 23:20 | running |
+| `const`, `hand_val`, `ref_*` | phase 2: 67 constants x (20 val + 60 test) = 5360 laps (10 shards); 49 schedules x 20 val = 980 laps (4 shards); 6 references x 60 test = 360 laps (1 job each); primary rule track_012; code `21e727b` | thesis-vm (20 single-threaded jobs) | 10 + 4 + 6 | 2026-10-11 23:20 | finished ~23:56; schedule ring `hand_ext` (32 pairs x 20 val, 4 shards, 23:35) and `hand_test` (selected pair x 60 test, 2 shards, 23:45) finished; `prize --stage aggregate` on the VM; pulled; thesis-vm stopped |
 
 ### 6.3 结果 / Results
 
@@ -907,6 +907,21 @@ rule track_012). Every exit is at s 7.8 (corner D entry) and between two nodes (
 
 Above each ceiling the pass count flips between 0 and 20 from one mu to the next / 超过上限后合格数在 0 和 20 之间跳。
 
+**阶段 2 / Phase 2** (`prize_summary/{summary.json, table.md}`, platform z100_smooth_b0p10; validation 7000-7019, test
+8100-8159; primary rule track_012):
+
+| 项目 Item | 结果 Result |
+|---|---|
+| 验证集选出的常数 / validation-selected constant | mu 0.350 (top of the grid): val 20/20 5.217 s; test 58/60 track (57 pass_012) 5.217 s |
+| 验证集选出的调度 / validation-selected schedule | (mu_s 0.31, mu_c 0.33), after the ring (on its edge, no second ring by protocol): val 20/20 5.323 s; test 60/60 5.322 s |
+| **判定 Decision** | schedule vs constant on the 58 starts admissible for both: **-104.9 ms [-108.2, -101.6]** (slower on 58/58) -> **no prize, next phase 3B** |
+| 事后最好常数（按规则先比合格数）/ hindsight constant by the rule | mu 0.305 (60/60, 5.448 s); the schedule is +126.6 ms faster than it |
+| mu 0.100-0.225 (step 0.005) | every constant 20/20 val and 60/60 test; lap 7.316 -> 6.369 s (test) |
+| mu 0.230-0.350 | a sieve: at 0.001 spacing whole mu values are 0/80 or 80/80 (e.g. 0.242 in, 0.243 out, 0.247-0.249 out, 0.250-0.251 in, 0.255-0.256 out, 0.257-0.259 in, 0.265-0.295 out, 0.300-0.305 in, 0.330-0.335 out, 0.350 in); validation and test agree; lap time also jumps (0.241 5.988 s, 0.242 6.186 s) |
+| 新平台常数 vs 旧基线 / new-platform constant vs old baseline (old platform 0.1265 on the new test starts) | +1829.1 ms [1826.3, 1831.7], 58 vs 57 track |
+| 旧结果在新测试起点上的复现 / old results on fresh test starts (old platform, vs 0.1265) | nominal alpha0 seed1 @45k +57.8 ms [52.1, 63.9] (60 vs 57); e6 seed1 @55k +64.6 ms [60.5, 67.7] (55 vs 57); hand (0.135, 0.115) +34.2 ms [24.7, 42.9] (59 vs 57) |
+| 旧 actor 放在新平台上 / old actors on the new platform (box <= 0.14) | about 1.86-1.93 s slower than the new constant |
+
 ### 6.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -918,3 +933,4 @@ Above each ceiling the pass count flips between 0 and 20 from one mu to the next
 | 2026-10-12 | §6.2 的两行（虚拟机对账、阶段 1 第一轮）此前被误写进 §5.2 的表格，已移回 / the two §6.2 rows (VM reconcile, first phase-1 round) had been written into the §5.2 table by mistake; moved back | 两张表的表头相同，脚本替换了第一处 / identical table headers, the edit script matched the first one |
 | 2026-10-12 | 阶段 1 第二轮：仍没有可行配置（每种边界都有速度上限，出界全在弯 D 入口的节点之间），按协议停止，等 Shuyan 决定 / second round: still no feasible configuration (each bound has a mu ceiling, exits between nodes at the corner-D entry); stopped per protocol | 协议规则 / protocol rule |
 | 2026-10-12 | Shuyan 决定在 MPC 边界 0.10 上做阶段 2；平台选择规则改为“从 mu 0.10 起连续零出界范围内最快的最好常数”（看了第二轮结果后定的），选出 z100_smooth_b0p10、mu* 0.25；手工调度网格放大为中心 ±0.06、间隔 0.02（外圈 ±0.08）/ Shuyan: phase 2 on MPC bound 0.10; platform rule revised to the fastest best constant inside the contiguous clean range (written after the second-round results), giving z100_smooth_b0p10, mu* 0.25; schedule grid scaled to +-0.06 in steps of 0.02 (ring +-0.08) | 每种边界都有速度上限；网格原按 mu* 约 0.15 设计 / every bound has a mu ceiling; the grid was sized for mu* near 0.15 |
+| 2026-10-12 | 阶段 2 完成：没有可赢空间（调度比验证选出的常数 0.35 慢 105 ms），按协议下一步为 3B；注意调度网格（0.17-0.33）没有覆盖 0.35 附近，且 0.23 以上 mu 是“筛子” / phase 2 done: no prize (schedule 105 ms slower than the validation constant 0.35), protocol says 3B; the schedule grid (0.17-0.33) did not cover the region of 0.35, and mu above 0.23 is a sieve | 协议规则 / protocol rule |
