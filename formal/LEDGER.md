@@ -748,7 +748,7 @@ manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
 | reconcile (VM) | `tune --stage reconcile` after the push of `01ae059` | thesis-vm | 1 | 2026-10-11 16:43 | 3/3 bitwise identical |
-| `tune_<config>` x 10 | phase 1: 10 configurations (n slack weight 0.1/10/30/100/1000 x smooth/tight, SQP limit 200) x 41 constants (0.100-0.300) x 20 tune starts (5000-5019) = 8200 laps, code `01ae059` | thesis-vm (16 cores, 20 single-threaded jobs) | 2 per configuration | 2026-10-11 16:44 | running |
+| `tune_<config>` x 10 | phase 1: 10 configurations (n slack weight 0.1/10/30/100/1000 x smooth/tight, SQP limit 200) x 41 constants (0.100-0.300) x 20 tune starts (5000-5019) = 8200 laps, code `01ae059` | thesis-vm (16 cores, 20 single-threaded jobs) | 2 per configuration | 2026-10-11 16:44 | finished 17:22 (20/20 shards); `tune --stage select` on the VM: **no configuration feasible, none free of exits -> phase 2 not started, Shuyan decides (protocol)**; pulled to `gce_results/thesis-vm/formal/mpcc_track_bound/` (8200 laps); thesis-vm stopped |
 | `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | finished |
 | `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | finished; the 1000 laps on starts 7000-7004 are bitwise identical to the nominal training's own validation laps |
 | `pairs_a` (2 shards) | E4a 1200 seeds (10000-11199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped** ~04:02 after 110 pairs (a and b together): every new `Fallback` compiled its solver at the first failure of each lap and branch (20-40 s each); moved to `stopped_2026-10-06_pairs_fallback_recompile/`, not used |
@@ -863,8 +863,35 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 
 ### 6.3 结果 / Results
 
+**阶段 1 / Phase 1** (`tune_summary/summary.json`, `table.csv`, `selection.json`; tune starts 5000-5019). Criterion range
+mu 0.12-0.20 (340 laps per configuration) / 判据范围 mu 0.12-0.20（每种配置 340 圈）:
+
+| 配置 Config | 出界圈 Exits | 其中控制步末尾越界 at a step end | 求解失败圈 Solver-fail laps | 比例 Frac | 每圈 wall [s] | 最好常数 Best constant (tune) |
+|---|---|---|---|---|---|---|
+| z0p1_smooth (current / 现平台) | 306 | almost all (planned exits) | 97 | 0.285 | 2.76 | 0.125, 20/20, 7.074 s |
+| z10_smooth | 32 | part | 32 | 0.094 | 4.12 | 0.200, 20/20, 6.240 s |
+| z30_smooth | 22 | 0 | 23 | 0.068 | 4.24 | 0.200, 20/20, 6.241 s |
+| z100_smooth | 20 (all at mu 0.190) | 0 | 14 | 0.041 | 4.12 | 0.195, 20/20, 6.213 s |
+| z1000_smooth | 41 | 0 | 26 | 0.076 | 4.47 | 0.175, 20/20, 6.573 s |
+| z0p1_tight | 331 | almost all | 128 | 0.376 | 3.20 | 0.105, 13/20, 6.814 s |
+| z10/30/100/1000_tight | 250-266 | most (step-end median 0.1202) | 94-151 | 0.28-0.44 | 4.0-4.6 | 0.105-0.110, 15-20/20 |
+
+Findings / 发现: (1) with tau_min 1e-3 and z >= 30 no lap leaves 0.12 m at a control step end (step-end max
+<= 0.1192); every remaining exit is between two 0.1 s nodes (substep max 0.13-0.167 m) at s 7.8 (corner D entry) or
+2.0-2.1 (chicane), at mu 0.190 and mu >= 0.205 / 在 tau_min 1e-3、z >= 30 时，控制步末尾没有一圈越过 0.12 m，剩下的出界
+全部发生在两个节点之间。(2) tau_min 0 (tight) lets the plan ride the bound exactly (step-end median 0.1202), so laps
+leave at every mu / tau_min 0 时计划正好贴着 0.12 跑，几乎每个 mu 都出界。(3) z100_smooth admissible lap time falls with mu:
+0.135 7.042, 0.150 6.842, 0.175 6.549, 0.195 6.213 s (20/20 each) / 圈时随 mu 下降。(4) Solver failures are acados
+status 2 (SQP limit 200) / 求解失败都是状态码 2。
+
+**诊断，不是正式运行 / Diagnostic, not a formal run** (laptop, 2026-10-11, `tighten_probe.py` in the session scratchpad):
+z100_smooth with the MPC's |n| bound set at run time to 0.10 / 0.09 / 0.08, mu 0.15-0.25 (7 values), tune starts
+5000-5004: 0 exits in 105 laps (max |n| <= 0.101 m); solver failures then decide the pass count (whole mu values 5/5
+failed, e.g. bound 0.10 at mu 0.19 and 0.22); bound 0.10, mu 0.25: 5/5, 5.955 s.
+
 ### 6.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-11 | 协议写成，阶段 0 决定（新分支、新目录、新测试起点 8100-8159）/ protocol written, phase-0 decisions (new branch, new folder, new test starts 8100-8159) | Shuyan 指示执行阶段 0-2 / Shuyan's instruction to run phases 0-2 |
+| 2026-10-11 | 阶段 1 结果：没有可行配置，按协议停止，阶段 2 未启动，等 Shuyan 决定 / phase 1: no feasible configuration, stopped per protocol, phase 2 not started, Shuyan decides | 协议规则 / protocol rule |
