@@ -1,0 +1,165 @@
+# Protocol: the MPCC track bound enforced by the MPC, and the prize left for a position-dependent μ
+
+Written 2026-10-11, before any formal lap of this folder was driven. Phases 0-2 of the plan
+agreed in the conversation of 2026-10-10/11 ("执行清单"); Shuyan's instruction of 2026-10-11:
+carry out phases 0, 1 and 2 on `thesis-vm`, report, and do not start phase 3 (training).
+Decisions marked "Claude" were taken under that instruction and are open for Shuyan to revise.
+
+## Purpose
+
+1. Phase 1: choose an MPCC platform on which the 0.12 m track bound is enforced by the MPC
+   itself, so that no lap leaves the track for a reason the learner would have to discover.
+2. Phase 2: on that platform, measure whether a position-dependent μ (the straight/corner
+   hand schedule) can still beat the best constant μ. This decides between training (3A) and a
+   multi-condition task (3B). Phase 2 also reports how much the platform change alone gains,
+   and replicates the earlier learned checkpoints on fresh starts.
+
+## Evidence that motivates the change (laptop diagnostics, 2026-10-11, not formal runs)
+
+- The |n| <= 0.12 m bound is a soft constraint with linear slack weight 0.1 and quadratic
+  weight 0.001 (`mpcc_learnable_acados_ocp_v2.py`, `COST_SCALE * 100` and `COST_SCALE`), against
+  a contouring weight of 10.
+- The platform's solver profile `smooth` keeps HPIPM's barrier at `tau_min = 1e-3`. With the
+  small slack weight every slack settles near tau / (dt z - lambda), measured 0.15-0.17 m at
+  every shooting node, so the bound acts near 0.27 m.
+- All 1480 sweep laps of `mpcc_margin_schedule` that exceed 0.12 m do so already at a control
+  step end (median 0.157 m), i.e. the MPC plan leaves the track. Every boundary lap checked
+  leaves at the last corner (s 7.6-8.2 m); the plan commits near s = 5.3 m.
+- At the commitment step of const 0.1265, start 8009, the plan that leaves the track has a
+  higher cost without any slack penalty (-0.3052) than a plan that stays inside (-0.3196): the
+  exit is a worse local optimum of the SQP, not a profitable trade.
+- Raising the slack weight of n alone to 10 or 100 (run-time `cost_set`, same platform
+  otherwise): 0 exits in 50 laps at μ 0.1265-0.15 on starts 8000-8004; μ 0.15 laps 6.842 s
+  (5/5 at z = 100). Those five starts belong to the old test set and are therefore not used as
+  test starts here.
+
+## Platform (unchanged parts)
+
+As `formal/common/mpcc.py` and `formal/mpcc_margin_schedule/PROTOCOL.md`: learnable Frenet
+MPCC v2, only μ learnable, N = 20, T = 2 s, full SQP with exact Hessian, HPIPM, shifted warm
+start, nominal plant (the MPC's own model), control step 0.1 s in 5 substeps, at most 200
+steps, fallback (re-solve at μ 0.10, then the last plan, then brake), start s = -2 m at rest
+with n ~ U[-0.02, 0.02] m and alpha ~ U[-0.05, 0.05] rad drawn from the start seed, lap time
+from s = 0 to s = 8.7105 m. Lateral acceleration: soft limit 4 m/s^2 in the MPC, recorded,
+not part of any rule (`alat_mode = report`; the plant has no tyre saturation).
+
+## What a configuration changes
+
+| Setting | Values in phase 1 | Code |
+|---|---|---|
+| Linear slack weight of the \|n\| bound only, `n_slack_l1` | 0.1 (current), 10, 30, 100, 1000 | new argument of `export_learnable_mpcc_v2_frenet_ocp`, passed by `exp12.ExperimentPlanner`; library name suffix `_nz<value>`; `None` (= 0.1) keeps every earlier controller unchanged |
+| Solver profile | `smooth` (tol 1e-6, tau_min 1e-3, current) and `tight` (tol 1e-6, tau_min 0) | `exp12.SOLVER_PROFILES` (unchanged) |
+| SQP iteration limit | 200 (current); 400 only in step 1b | runtime option |
+
+The quadratic slack weights and the other four soft constraints (a_long, a_lat, D, delta)
+are not changed. The MPC's bound stays at 0.12 m (no tightening).
+
+## Starts
+
+| Set | Seeds | Use |
+|---|---|---|
+| Tune | 5000-5019 (20) | phase 1 only |
+| Validation | 7000-7019 (20) | selection in phase 2 (selection only, as before) |
+| Test | **8100-8159 (60)** | reports only, each policy driven once |
+
+Disjoint from the development seeds (0, 101, 102, 3000-3029, 4000-4029, 6000-6059), the earlier
+test starts 8000-8059, the vehicle starts 9000-9009 and the pair-data seeds 10000-13199.
+
+## Rules
+
+| Rule | Definition | Role |
+|---|---|---|
+| `pass_012` | lap completed; \|n\| <= 0.12 m at every substep; no solver failure; no fallback; no timeout; never v < 0 | primary (selection, decision) |
+| `track_012` | lap completed; \|n\| <= 0.12 m at every substep; no timeout; never v < 0 (solver failures allowed) | secondary, reported next to `pass_012` |
+
+Every lap also records whether it left 0.12 m (`exit_012`, with the arc length of the first
+exit) and whether any solve failed (`solver_fail`, with the acados status and arc length).
+Selection rule everywhere: more admissible laps first, then the lower mean admissible lap
+time; ties go to the smaller μ (or the smaller pair).
+
+## Phase 0 (Claude, 2026-10-11)
+
+- New branch `formal-mpcc-track-bound` from `formal-mpcc-margin-schedule` (`50359b9`); that
+  branch is not merged to master (open for Shuyan).
+- New experiment folder; `formal/mpcc_margin_schedule/` and its results are left unchanged.
+- Open, not answered in this session: the outcome of the 2026-10-05 supervisor meeting; whether
+  the platform change and SAC-ZOP are acceptable to the supervisors (needed before phase 3).
+
+## Phase 1: platform choice (`tune.py`)
+
+- Reconcile first: the current configuration reproduces two earlier formal laps bitwise (const
+  0.1265 and hand (0.135, 0.115) on start 8000) and the build-time z = 100 reproduces the
+  run-time diagnostic lap (const 0.15, start 8000).
+- Grid: 10 configurations = {0.1, 10, 30, 100, 1000} x {smooth, tight}, iteration limit 200;
+  constants μ = 0.100, 0.105, ..., 0.300 (41); tune starts 5000-5019. 8200 laps.
+- Per configuration, over μ in [0.12, 0.20] (17 values, 340 laps):
+  1. no lap leaves 0.12 m;
+  2. laps with a solver failure at most 5 %.
+  A configuration meeting both is feasible.
+- Choice among the feasible: the best constant of each configuration (selection rule over all
+  41 μ, `pass_012`, tune starts); the configuration with the most admissible laps of its best
+  constant, then the fastest best constant; configurations within 10 ms of the fastest are
+  tied, and the tie goes to the lowest mean wall time per lap over the range, then the smaller
+  z, then `smooth`, then the smaller iteration limit.
+  Why lap time before compute time (a change from the checklist, which named compute time
+  first): the platform is the MPC that every later comparison uses as its baseline; choosing
+  the fastest feasible one makes that baseline the strongest available, which is the
+  conservative choice for any later claim.
+- Step 1b, only if no configuration is feasible: the two configurations without exits that
+  have the fewest solver-failure laps are driven again with iteration limit 400 (same grid),
+  and the rule is applied to all configurations. If no configuration is free of exits, phase 2
+  is not started and Shuyan decides.
+- Output: `tune_summary/{summary.json, table.csv, selection.json}`; `selection.json` holds the
+  chosen configuration, its controller settings and its best tune constant μ*.
+
+## Phase 2: the prize on the chosen platform (`prize.py`)
+
+`plan` reads only `tune_summary/selection.json` and fixes:
+
+- Constants: 0.100-0.300 in steps of 0.005 (up to 0.350 if μ* >= 0.24), plus μ* +- 0.010 in
+  steps of 0.001; every constant on the 20 validation and the 60 test starts.
+- Hand schedules: the development schedule rule unchanged (`margin.hand_schedule_policy`:
+  mu = mu_s + (mu_c - mu_s) c_t from the curvature preview, rate limit 0.01 per step), on a
+  7 x 7 grid mu_s, mu_c in c + {-0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03}, c = μ* rounded to
+  0.005; validation starts only. If the selected pair lies on the grid edge, one ring is added
+  (offsets up to +-0.04, validation starts) and the selection is repeated once over all pairs.
+- The selected pair is driven once on the test starts.
+- Fixed references on the test starts (reported, never selected):
+
+  | Name | What |
+  |---|---|
+  | `old_const` | current platform, μ 0.1265 (the earlier validation-selected baseline) |
+  | `old_hand` | current platform, hand schedule (0.135, 0.115) |
+  | `old_alpha0` | current platform, `mpcc_nominal_training/state_alpha0_seed1` step 45 000 |
+  | `old_e6` | current platform, `mpcc_margin_schedule/e6_seed1` step 55 000 |
+  | `new_alpha0`, `new_e6` | the same two actors (their own box and anchor) on the chosen platform |
+
+Statistics as in `mpcc_margin_schedule` (`evaluate.paired`): pass counts with Wilson
+intervals, exact McNemar test, lap-time difference paired over the starts admissible for
+both, bootstrap 95 % interval (10 000 resamples, seed 20261006).
+
+Decision (both conditions on the test starts, `pass_012`, selected schedule against the
+validation-selected constant):
+
+- prize: admissible laps >= those of the constant minus 1, the lower bound of the 95 %
+  interval of the paired difference > 0, and the mean paired gain >= 20 ms;
+- prize: next phase 3A (training on this platform); no prize: next phase 3B (multi-condition
+  task). Phase 3 is not started under this protocol.
+
+Also reported: the chosen platform's validation-selected constant against `old_const` (gain
+of the platform change), against `old_hand`, `old_alpha0`, `old_e6`; the old references
+against `old_const` (replication on fresh starts); the best constant in hindsight on the test
+starts (report only).
+
+## Compute and machines
+
+All formal laps on `thesis-vm` (t2d-standard-16), one thread per job; the laptop for smoke
+tests and reconcile only. Phase 1: 20 jobs (10 configurations x 2 shards). Phase 2: constants
+10 shards, schedule grid 4 shards, 6 reference jobs, then the ring (if needed) and the test
+laps of the selected pair.
+
+## Changes
+
+| Date | Change | By |
+|---|---|---|
+| 2026-10-11 | Protocol written before any formal lap | Claude, under Shuyan's instruction |

@@ -562,7 +562,8 @@ class ExperimentPlanner(LearnableFrenetMpccPlannerV2):
 
     def __init__(self, solver='SQP', n=N_HORIZON, horizon=T_HORIZON, threads=1, tol=0.0001,
                  rate_scale=10000., exact=True, mu_bounds=MU_BOX_SCAN, mu_default=None,
-                 warm_start_mode=None, solver_profile=None, nlp_solver_max_iter=None):
+                 warm_start_mode=None, solver_profile=None, nlp_solver_max_iter=None,
+                 n_slack_l1=None):
         mu_default = MU_DEFAULT if mu_default is None else float(mu_default)
         # R1: resolved at construction and stored, so a controller keeps the mode it was built
         # with even if the process switch changes later.
@@ -598,10 +599,16 @@ class ExperimentPlanner(LearnableFrenetMpccPlannerV2):
         c = self.cfg
         suffix += _solver_profile_suffix(c.nlp_solver_tol_eq, c.nlp_solver_tol_ineq,
                                          c.nlp_solver_tol_comp, c.qp_tol, c.tau_min)
+        # formal/mpcc_track_bound (2026-10-11): optional linear slack weight of the |n| bound
+        # alone. None keeps every earlier controller (and its library name) unchanged; a value
+        # changes the generated cost data, so it gets its own suffix.
+        if n_slack_l1 is not None:
+            suffix += f'_nz{float(n_slack_l1):g}'.replace('-', 'm').replace('.', 'p')
         ocp = export_learnable_mpcc_v2_frenet_ocp(pm, N_horizon=n, T_horizon=horizon,
             nlp_solver=solver, nlp_solver_tol_stat=tol, model_name_suffix=suffix,
             nlp_solver_tol_eq=c.nlp_solver_tol_eq, nlp_solver_tol_ineq=c.nlp_solver_tol_ineq,
-            nlp_solver_tol_comp=c.nlp_solver_tol_comp, qp_tol=c.qp_tol, tau_min=c.tau_min)
+            nlp_solver_tol_comp=c.nlp_solver_tol_comp, qp_tol=c.qp_tol, tau_min=c.tau_min,
+            n_slack_l1=n_slack_l1)
         # formal/ (2026-10-05): optional SQP iteration limit. None keeps the export default
         # (200), so every exp10-exp13 controller is unchanged. It is a runtime option of the
         # solver, not part of the generated code, so the model name does not change with it.
@@ -664,7 +671,8 @@ def no_shift(controller):
 
 
 CONTROLLER_KEYS = ['solver', 'n', 'horizon', 'tol', 'rate_scale', 'exact', 'mu_bounds',
-                   'threads', 'mu_default', 'warm_start_mode', 'solver_profile']
+                   'threads', 'mu_default', 'warm_start_mode', 'solver_profile',
+                   'nlp_solver_max_iter', 'n_slack_l1']
 
 
 def controller_kwargs(**overrides) -> dict:

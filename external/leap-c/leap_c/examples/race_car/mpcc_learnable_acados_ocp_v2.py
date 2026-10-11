@@ -59,6 +59,7 @@ def export_learnable_mpcc_v2_frenet_ocp(
     nlp_solver_tol_comp: float = 1.0e-3,
     qp_tol: float | None = None,
     tau_min: float | None = None,
+    n_slack_l1: float | None = None,
 ) -> AcadosOcp:
     """Build the validated OCP with its seven surviving weights parameterised.
 
@@ -72,6 +73,10 @@ def export_learnable_mpcc_v2_frenet_ocp(
     default 0). A positive ``tau_min`` stops the interior point short of the active-set
     boundary, i.e. it returns a smoothed solution map. Callers that change any of these must
     also change ``model_name_suffix`` so different settings never share a generated library.
+
+    ``n_slack_l1`` sets the linear slack weight of the contouring bound ``|e_c| <= N_MAX``
+    alone (``None`` = the shared ``COST_SCALE * 100`` of every soft constraint). The other four
+    soft constraints and every quadratic slack weight keep their values.
     """
 
     ocp = AcadosOcp()
@@ -171,8 +176,11 @@ def export_learnable_mpcc_v2_frenet_ocp(
     ocp.constraints.lsh = np.zeros(nsh)
     ocp.constraints.ush = np.zeros(nsh)
     ocp.constraints.idxsh = np.arange(nsh)
-    ocp.cost.zl = COST_SCALE * 100.0 * np.ones(nsh)
-    ocp.cost.zu = COST_SCALE * 100.0 * np.ones(nsh)
+    z_lin = COST_SCALE * 100.0 * np.ones(nsh)
+    if n_slack_l1 is not None:
+        z_lin[2] = float(n_slack_l1)  # con_h_expr entry 2 is e_c (= n)
+    ocp.cost.zl = z_lin
+    ocp.cost.zu = z_lin.copy()
     ocp.cost.Zl = COST_SCALE * np.ones(nsh)
     ocp.cost.Zu = COST_SCALE * np.ones(nsh)
 

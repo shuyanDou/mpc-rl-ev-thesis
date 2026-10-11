@@ -812,3 +812,57 @@ run, Shuyan to decide; seed rule for Shuyan (E6 meets it in 1 of 2 seeds).
 | 2026-10-06 | E7：被选中的第 0 步按常数 0.125 评估 / E7: a selected step 0 is evaluated as the constant 0.125 | 训练没有存第 0 步的检查点，第 0 步的策略就是初始常数 0.125；在跑任何 E7 圈之前决定 / no step-0 checkpoint is saved, the step-0 policy is the initial constant 0.125; decided before any E7 lap |
 | 2026-10-06 | E3 每个运行 20 个检查点（没有第 0 步）/ E3 with 20 checkpoints per run (no step 0) | 名义训练没有存第 0 步 / the nominal runs saved no step-0 checkpoint |
 
+
+## 6. MPCC 赛道边界交给 MPC，以及剩下的可赢空间 / MPCC track bound enforced by the MPC, and the prize left (`formal/mpcc_track_bound/`)
+
+**目的。** 阶段 1：把 |n| ≤ 0.12 m 这条软约束的线性罚款从 0.1 提高（并比较障碍参数下限 τ = 0.001 和 0），
+选出一个车不会自己冲出赛道的 MPCC 平台。阶段 2：在这个平台上，用纯 MPC（常数 μ 和直道/弯道手工调度）
+测量随位置变化的 μ 还能不能赢最好的常数 μ，决定下一步是训练还是换成多工况任务；同时在新的测试起点上
+重放以前学到的两个检查点。
+
+**Purpose.** Phase 1: raise the linear slack weight of the |n| <= 0.12 m bound (from 0.1), compare the
+barrier floor tau_min 1e-3 with 0, and choose an MPCC platform on which the car does not leave the track by
+itself. Phase 2: on that platform, measure with pure MPC (constants and straight/corner hand schedules)
+whether a position-dependent mu can still beat the best constant, which decides between training and a
+multi-condition task; also replay the two earlier learned checkpoints on fresh test starts.
+
+**协议 Protocol.** `formal/mpcc_track_bound/PROTOCOL.md`（全部配置以它为准 / all settings are defined there）。
+Shuyan 2026-10-11 的指示：执行阶段 0、1、2，用 thesis-vm，汇报后再决定阶段 3 / Shuyan's instruction of
+2026-10-11: run phases 0, 1, 2 on thesis-vm, report, phase 3 only after her decision.
+
+**依据 Evidence.** 2026-10-11 笔记本诊断（不是正式运行）：正式平台的 `smooth` 配置 tau_min = 1e-3 让罚款很小的
+松弛量在每个节点都有 0.15-0.17 m，边界实际约 0.27 m；冲出赛道的计划比待在里面的计划账单更高（-0.3052 对
+-0.3196），是 SQP 的局部最优；把 n 的罚款提到 10 或 100 后 50 圈无一出界，μ 0.15 圈时 6.842 s（起点 8000-8004，
+属于旧测试集，所以新测试集换成 8100-8159）/ laptop diagnostics 2026-10-11 (not formal runs): with the
+platform's tau_min 1e-3 the low-weight slacks sit at 0.15-0.17 m at every node (bound effectively ~0.27 m);
+the plan that leaves the track costs more than one that stays inside (-0.3052 vs -0.3196), a worse local
+optimum of the SQP; with the n slack weight at 10 or 100, 0 exits in 50 laps, mu 0.15 laps 6.842 s (starts
+8000-8004, old test set, hence the new test set 8100-8159).
+
+**代码 Code.** 新参数 `n_slack_l1`（`mpcc_learnable_acados_ocp_v2.py`，经 `exp12.ExperimentPlanner` 传入，库名后缀
+`_nz<值>`；默认 None 时所有旧控制器不变）/ new argument `n_slack_l1` (passed by `exp12.ExperimentPlanner`,
+library suffix `_nz<value>`; None leaves every earlier controller unchanged)。实验代码 / experiment code:
+`bound.py`、`jobs.py`（复制自 mpcc_margin_schedule / copied from mpcc_margin_schedule）、`tune.py`、`prize.py`、
+`launch.sh`。
+
+### 6.1 开跑前检查 / Pre-launch checks (2026-10-11, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| `tune --stage reconcile` | 3/3 bitwise: current platform const 0.1265 and hand (0.135, 0.115) on start 8000 equal the earlier formal sweep laps; build-time z = 100 equals the run-time diagnostic lap (const 0.15, start 8000, 6.841784051500582 s) |
+| `B.controller_kwargs("z0p1_smooth") == P.controller_kwargs(threads=1)` | True |
+| tune smoke (`ALLOW_DIRTY`, scratch output, z1000_tight and z0p1_tight, 5 laps each on tune starts) | runs; 3-4.5 s per lap on the laptop |
+| prize smoke (`--smoke`: tune starts 5000-5001, 3 constants, 4 pairs, all 6 references, ring, select, test, aggregate; fake phase-1 selection) | the whole chain runs; aggregate refuses while the selected pair is on the edge, as designed |
+
+### 6.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+
+### 6.3 结果 / Results
+
+### 6.4 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-11 | 协议写成，阶段 0 决定（新分支、新目录、新测试起点 8100-8159）/ protocol written, phase-0 decisions (new branch, new folder, new test starts 8100-8159) | Shuyan 指示执行阶段 0-2 / Shuyan's instruction to run phases 0-2 |
