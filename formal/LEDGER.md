@@ -747,6 +747,8 @@ manifest. 输出 Output: thesis-vm `~/thesis/output/formal/mpcc_margin_schedule/
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
+| reconcile (VM) | `tune --stage reconcile` after the push of `01ae059` | thesis-vm | 1 | 2026-10-11 16:43 | 3/3 bitwise identical |
+| `tune_<config>` x 10 | phase 1: 10 configurations (n slack weight 0.1/10/30/100/1000 x smooth/tight, SQP limit 200) x 41 constants (0.100-0.300) x 20 tune starts (5000-5019) = 8200 laps, code `01ae059` | thesis-vm (16 cores, 20 single-threaded jobs) | 2 per configuration | 2026-10-11 16:44 | running |
 | `sweep` | E1 42 constants + E2 2 hand schedules × (20 val + 60 test) = 3520 laps | thesis-vm (16 cores) | 6 | 2026-10-06 03:49 | finished |
 | `e3val` | E3 200 checkpoints × 20 val starts = 4000 laps | thesis-vm | 6 | 2026-10-06 03:49 | finished; the 1000 laps on starts 7000-7004 are bitwise identical to the nominal training's own validation laps |
 | `pairs_a` (2 shards) | E4a 1200 seeds (10000-11199) | thesis-vm | 2 | 2026-10-06 03:49 | **stopped** ~04:02 after 110 pairs (a and b together): every new `Fallback` compiled its solver at the first failure of each lap and branch (20-40 s each); moved to `stopped_2026-10-06_pairs_fallback_recompile/`, not used |
