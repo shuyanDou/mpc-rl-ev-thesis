@@ -61,6 +61,27 @@ case $phase in
     hand2_test)
         shards hand2_test 2 3G -- python -m formal.mpcc_track_bound.prize2 --stage hand2_test
         ;;
+    pairs3)     # phase 3 pair data on the chosen platform
+        shards pairs3 10 3G -- python -m formal.mpcc_track_bound.pairs3 --stage run
+        ;;
+    train3)     # phase 3 runs, e.g. `train3 fop_state_seed0 zop_global_seed2`; SAC-FOP 4 batch-solver
+                # threads (its batch solves keep ~4 cores busy anyway), SAC-ZOP 1 (no batch solve)
+        for run in "$@"; do
+            algo=${run%%_*}; rest=${run#*_}; actor=${rest%_seed*}; seed=${run##*_seed}
+            threads=1; [[ $algo == fop ]] && threads=4
+            bash "$L" "$E" "p3_${run}" 8G -- python -m formal.mpcc_track_bound.train3 \
+                --algo "$algo" --actor "$actor" --seed "$seed" --threads "$threads"
+            sleep 2
+        done
+        ;;
+    train3_waves)   # wave 1 now; wave 2 once wave 1's SAC-FOP runs have ended (thesis-vm, 16 cores)
+        bash "$here/launch.sh" train3 fop_state_seed0 fop_state_seed1 fop_state_seed2 \
+            zop_state_seed0 zop_state_seed1 zop_state_seed2 zop_global_seed0
+        systemd-run --user --unit=exp-p3-wave2 --collect --quiet -- bash -c '
+            while systemctl --user list-units "exp-formal-mpcc_track_bound-p3_fop_state_*" --state=active --no-legend | grep -q .; do sleep 120; done
+            bash '"$here/launch.sh"' train3 fop_global_seed0 fop_global_seed1 fop_global_seed2 zop_global_seed1 zop_global_seed2'
+        echo "wave 2 queued (unit exp-p3-wave2)"
+        ;;
     hand_ext)
         shards hand_ext 4 3G -- python -m formal.mpcc_track_bound.prize --stage hand_ext
         ;;

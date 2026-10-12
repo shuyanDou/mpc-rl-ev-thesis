@@ -211,6 +211,57 @@ such:
   no test laps yet. Decision rule as in phase 2. Check: schedule (0.35, 0.35) and constant 0.35
   must drive identical laps.
 
+## Phase 3: RL from a poor initial mu (`pairs3.py`, `train3.py`; Shuyan 2026-10-12)
+
+Question: on the chosen platform, does MPCC+RL improve the lap time stably from a poor initial
+value? Shuyan's decisions: mu box [0.08, 0.40] (open, the regular region and the sieve), SAC-ZOP
+added next to SAC-FOP, both actor kinds, 3 seeds per arm (changed from 5 before any run), the
+exit penalty unchanged (-600).
+
+- Platform: phase 1's selection (MPC bound 0.10, slack weight 100, tau_min 1e-3).
+- Initial deterministic mu 0.10 in every state (7.3 s laps; the output layer is zeroed and its
+  bias holds the anchor, as in every earlier run).
+- Training semantics: a sub-step beyond 0.12 m ends the episode with -600; a fallback takes over
+  a failed solve without ending the episode or costing reward (rule `track_012`); timeout -600.
+  Reward otherwise as before (+120 per metre, -186 per second, +30 on completion).
+- Arms (3 seeds each, 0, 1, 2):
+
+  | Arm | Critic | Actor |
+  |---|---|---|
+  | `fop_state` | Q(s, u), actor gradient through the MPC, pair supervision (weight 10) | MLP 3 x 256, inputs n, alpha, v, curvature preview |
+  | `fop_global` | as above | one mu per lap (two scalars, latched per training episode) |
+  | `zop_state` | Q(s, mu), no MPC derivative (leap-c SAC-ZOP, following the official `scripts/run_sac_zop.py`) | as `fop_state` |
+  | `zop_global` | as above | as `fop_global` |
+
+- Shared: gamma 0.995, tau 0.02, batch 64, buffer 40 000, an update every 4 steps from step 200,
+  actor and alpha from step 700 on every 2nd critic update (after 75 critic updates), lr_q 3e-4,
+  lr_pi 1e-4 (state; the value of every earlier state actor; 3e-4 moved mu from 0.10 to 0.31 within
+  62 actor updates in the laptop smoke test) or 1e-3 (global; two scalars), lr_alpha 3e-4,
+  automatic alpha from 0.05 with target entropy -2, two critics 3 x 256 on the full 11
+  observations (scaling extractor) for both algorithms, 50 000 steps, validation at step 0 and
+  every 5 000 steps on the 20 validation starts under both rules.
+- SAC-ZOP additions to the official trainer (listed in `train3.py`): the fallback, a value-terminal
+  flag for violations and timeouts, the per-lap latch, the delayed actor start, the formal
+  validation, the scaling critic extractor.
+- Pair data for the SAC-FOP critic (`pairs3.py`): a base lap at a constant mu ~ U[0.08, 0.40]; at
+  one state mu is moved by +-h for one step (h 0.005 or 0.01), then the constant 0.20 drives to the
+  lap end; phase-3 training semantics; 800 training (seeds 14000-14999) and 150 hold-out
+  (15000-15199) valid pairs. Gate: balanced sign accuracy of an offline critic >= 0.65 on the
+  hold-out pairs; the SAC-FOP arms run whatever the gate value (Shuyan asked for both
+  algorithms) and the value is reported.
+- Success, per arm (fixed now): at least 2 of the 3 seeds have (a) the LAST checkpoint (50 000)
+  with 20/20 `track_012` validation laps and a mean lap at least 0.6 s faster than its step-0
+  validation, and (b) 20/20 at every checkpoint from 30 000 to 50 000.
+- Test (after training, each policy once on the 60 test starts): every run's last checkpoint and
+  its validation-selected checkpoint (`track_012`, more passes then faster), against the
+  constants 0.10 (initial), 0.225 (end of the regular region) and 0.35 (phase 2), and the schedule
+  (0.38, 0.35) (phase 2b); paired statistics as in phase 2.
+- Machine (Shuyan's rule: a second VM only if every run can start at once): thesis-vm alone, in two
+  waves. A SAC-FOP run keeps about 4 cores busy (its batch solves; 4 batch-solver threads), a
+  SAC-ZOP run about one. Wave 1: `fop_state` x 3, `zop_state` x 3, `zop_global` seed 0; wave 2
+  (started automatically when wave 1's SAC-FOP runs end): `fop_global` x 3, `zop_global` seeds
+  1, 2. Thread counts change no result (batch solves are bitwise identical across thread counts).
+
 ## Compute and machines
 
 All formal laps on `thesis-vm` (t2d-standard-16), one thread per job; the laptop for smoke
@@ -230,3 +281,4 @@ laps of the selected pair.
 | 2026-10-12 | Second round: no configuration met the gate; phase 2 runs on bound 0.10 under the revised platform rule above (`tune2_revised`), decided after the second-round results | Shuyan (Claude's recommendation) |
 | 2026-10-12 | Schedule grid scaled to +-0.06 in steps of 0.02 (ring +-0.08), before any phase-2 lap | Claude |
 | 2026-10-12 | Phase 2b added after the phase-2 results (grid did not reach the selected constant 0.35) | Shuyan |
+| 2026-10-12 | Phase 3 written before any phase-3 lap: box [0.08, 0.40], SAC-FOP and SAC-ZOP, two actors, 3 seeds (Shuyan), exit penalty unchanged; state-actor lr 1e-4 after the smoke test | Shuyan / Claude |
