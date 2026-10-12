@@ -195,6 +195,22 @@ of the platform change), against `old_hand`, `old_alpha0`, `old_e6`; the old ref
 against `old_const` (replication on fresh starts); the best constant in hindsight on the test
 starts (report only).
 
+## Phase 2b: schedules and constants around 0.35 (`prize2.py`, Shuyan 2026-10-12, after the phase-2 results)
+
+Phase 2 found no prize, but its schedule grid (centred on the tune-start optimum 0.25, at most
+0.33 after the ring) never reached the validation-selected constant 0.35, which is the top of its
+own constant grid. Added on Shuyan's request, after seeing the phase-2 results, and reported as
+such:
+
+- Constants 0.355-0.450 in steps of 0.005 (20) on the validation and test starts.
+- Schedules (same rule as phase 2): mu_s in {0.35, 0.36, 0.37, 0.38, 0.39, 0.40, 0.42, 0.45} x
+  mu_c in {0.31, 0.33, 0.35, 0.37} (32 pairs; includes "straight above 0.35, corner at 0.35"), on
+  the validation starts.
+- Selection over every candidate of phases 2 and 2b (constants and schedules separately, rule
+  `track_012`, validation starts); the selected schedule is driven on the test starts if it has
+  no test laps yet. Decision rule as in phase 2. Check: schedule (0.35, 0.35) and constant 0.35
+  must drive identical laps.
+
 ## Compute and machines
 
 All formal laps on `thesis-vm` (t2d-standard-16), one thread per job; the laptop for smoke
@@ -213,3 +229,4 @@ laps of the selected pair.
 | 2026-10-12 | Phase 2 reads `tune2_summary` (superseded below); fallback level recorded per lap | Claude |
 | 2026-10-12 | Second round: no configuration met the gate; phase 2 runs on bound 0.10 under the revised platform rule above (`tune2_revised`), decided after the second-round results | Shuyan (Claude's recommendation) |
 | 2026-10-12 | Schedule grid scaled to +-0.06 in steps of 0.02 (ring +-0.08), before any phase-2 lap | Claude |
+| 2026-10-12 | Phase 2b added after the phase-2 results (grid did not reach the selected constant 0.35) | Shuyan |

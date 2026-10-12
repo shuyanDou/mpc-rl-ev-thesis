@@ -54,6 +54,13 @@ case $phase in
             sleep 1
         done
         ;;
+    phase2b)    # Shuyan 2026-10-12, after phase 2: constants 0.355-0.450 and 32 schedules around 0.35
+        shards const_ext 10 3G -- python -m formal.mpcc_track_bound.prize2 --stage const_ext
+        shards hand2_val 6 3G -- python -m formal.mpcc_track_bound.prize2 --stage hand2_val
+        ;;
+    hand2_test)
+        shards hand2_test 2 3G -- python -m formal.mpcc_track_bound.prize2 --stage hand2_test
+        ;;
     hand_ext)
         shards hand_ext 4 3G -- python -m formal.mpcc_track_bound.prize --stage hand_ext
         ;;
