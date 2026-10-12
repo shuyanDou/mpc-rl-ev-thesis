@@ -922,6 +922,19 @@ Above each ceiling the pass count flips between 0 and 20 from one mu to the next
 | 旧结果在新测试起点上的复现 / old results on fresh test starts (old platform, vs 0.1265) | nominal alpha0 seed1 @45k +57.8 ms [52.1, 63.9] (60 vs 57); e6 seed1 @55k +64.6 ms [60.5, 67.7] (55 vs 57); hand (0.135, 0.115) +34.2 ms [24.7, 42.9] (59 vs 57) |
 | 旧 actor 放在新平台上 / old actors on the new platform (box <= 0.14) | about 1.86-1.93 s slower than the new constant |
 
+**阶段 2b / Phase 2b** (`prize2_selection/`, `prize2_summary/`; code `c93e756`; thesis-vm 2026-10-12 12:58-13:11 UTC:
+`const_ext` 10 shards, `hand2_val` 6 shards, `hand2_test` 2 shards; added after the phase-2 results at Shuyan's request):
+
+| 项目 Item | 结果 Result |
+|---|---|
+| 验证集最好常数（全部 87 个）/ best constant on validation (all 87) | 0.35 (20/20, 5.217 s), unchanged |
+| 验证集最好调度（全部 113 组）/ best schedule on validation (all 113) | (mu_s 0.38, mu_c 0.35): 20/20, 5.106 s |
+| 测试 Test | schedule 60/60 5.1085 s; constant 0.35 58/60 5.2169 s |
+| **判定 Decision** | **+108.4 ms [105.4, 111.6]** on the 58 starts admissible for both (faster on every one); 60 vs 58 -> **prize** under the phase-2 rule (pass_012: +107.3 ms, 60 vs 57) |
+| 检查 Check | schedule (0.35, 0.35) = constant 0.35: 20/20 laps identical |
+| 归因 Attribution (test, track_012) | constant 0.38 (the schedule's straight value): 42/60, 5.108 s, schedule -0.2 ms (same lap) on the 42; constant 0.375 35/60, 0.37 12/60, 0.43 47/60 4.982 s. The schedule's gain over 0.35 is that it holds the speed of 0.38 without exits |
+| 邻域 Neighbourhood (validation) | a sieve: (0.37, 0.35) 4/20, (0.39, 0.35) 13/20, (0.38, 0.33) 1/20, (0.38, 0.37) 11/20, (0.36, 0.35) 0/20; constants 0.355-0.45 mostly 0/20 except 0.38 18/20, 0.405 20/20 (5.695 s), 0.43 16/20 (4.982 s) |
+
 ### 6.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -935,3 +948,4 @@ Above each ceiling the pass count flips between 0 and 20 from one mu to the next
 | 2026-10-12 | Shuyan 决定在 MPC 边界 0.10 上做阶段 2；平台选择规则改为“从 mu 0.10 起连续零出界范围内最快的最好常数”（看了第二轮结果后定的），选出 z100_smooth_b0p10、mu* 0.25；手工调度网格放大为中心 ±0.06、间隔 0.02（外圈 ±0.08）/ Shuyan: phase 2 on MPC bound 0.10; platform rule revised to the fastest best constant inside the contiguous clean range (written after the second-round results), giving z100_smooth_b0p10, mu* 0.25; schedule grid scaled to +-0.06 in steps of 0.02 (ring +-0.08) | 每种边界都有速度上限；网格原按 mu* 约 0.15 设计 / every bound has a mu ceiling; the grid was sized for mu* near 0.15 |
 | 2026-10-12 | 阶段 2 完成：没有可赢空间（调度比验证选出的常数 0.35 慢 105 ms），按协议下一步为 3B；注意调度网格（0.17-0.33）没有覆盖 0.35 附近，且 0.23 以上 mu 是“筛子” / phase 2 done: no prize (schedule 105 ms slower than the validation constant 0.35), protocol says 3B; the schedule grid (0.17-0.33) did not cover the region of 0.35, and mu above 0.23 is a sieve | 协议规则 / protocol rule |
 | 2026-10-12 | 加做阶段 2b（看了阶段 2 结果后由 Shuyan 要求）：常数 0.355-0.450 和以 0.35 为中心的 32 组调度 / phase 2b added after the phase-2 results at Shuyan's request: constants 0.355-0.450 and 32 schedules around 0.35 | 阶段 2 的调度网格没有覆盖到选出的常数 0.35 / the phase-2 schedule grid did not reach the selected constant 0.35 |
+| 2026-10-12 | 阶段 2b 完成：调度 (0.38, 0.35) 在测试集上比常数 0.35 快 108.4 ms，60/60 对 58/60，判定为有可赢空间；它和常数 0.38 一样快，但不出界；邻域是筛子 / phase 2b done: schedule (0.38, 0.35) +108.4 ms over constant 0.35 on test, 60/60 vs 58/60, prize; same lap as constant 0.38 but without its exits; neighbourhood is a sieve; VM stopped | 结果 / result |
