@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Phase 3z on one machine, unattended (PROTOCOL.md, phase 3z). Run from ~/thesis:
 #
-#   systemd-run --user --unit=exp-p3z-chain --collect --quiet -- bash formal/mpcc_track_bound/chain3z.sh
+#   systemd-run --user --unit=exp-p3z-chain --collect --quiet -- bash ~/thesis/formal/mpcc_track_bound/chain3z.sh
+# (an absolute path: systemd-run does not start in ~/thesis)
 #
 # Starts the six SAC-ZOP runs (entropy in z), waits for them, writes the test plan from their
 # validations, runs the test laps in 16 shards, waits, and aggregates. Being an exp-* unit itself,
