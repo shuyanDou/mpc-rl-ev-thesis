@@ -8,6 +8,8 @@
 #   bash formal/mpcc_track_bound/launch.sh phase2          # after `prize --stage plan`
 #   bash formal/mpcc_track_bound/launch.sh hand_ext        # only if select_hand asks for it
 #   bash formal/mpcc_track_bound/launch.sh hand_test       # after `prize --stage select_hand`
+#   bash formal/mpcc_track_bound/launch.sh train3z         # phase 3z: SAC-ZOP x 2 actors x 3 seeds, entropy in z
+#   bash formal/mpcc_track_bound/launch.sh eval3z          # phase 3z test laps, after `eval3 --set p3z --stage plan`
 #
 # Every job is single-threaded (one batch-solver thread, OMP_NUM_THREADS=1).
 set -euo pipefail
@@ -82,11 +84,23 @@ case $phase in
             bash '"$here/launch.sh"' train3 fop_global_seed0 fop_global_seed1 fop_global_seed2 zop_global_seed1 zop_global_seed2'
         echo "wave 2 queued (unit exp-p3-wave2)"
         ;;
+    train3z)    # phase 3z (Shuyan 2026-10-13): the six SAC-ZOP runs again with the entropy in z, 1 thread each
+        for actor in state global; do
+            for seed in 0 1 2; do
+                bash "$L" "$E" "p3z_zop_${actor}_seed${seed}" 8G -- python -m formal.mpcc_track_bound.train3 \
+                    --algo zop --actor "$actor" --seed "$seed" --threads 1 --entropy-coord z
+                sleep 2
+            done
+        done
+        ;;
+    eval3z)     # after `eval3 --set p3z --stage plan`
+        shards eval3z 16 3G -- python -m formal.mpcc_track_bound.eval3 --set p3z --stage run
+        ;;
     hand_ext)
         shards hand_ext 4 3G -- python -m formal.mpcc_track_bound.prize --stage hand_ext
         ;;
     hand_test)
         shards hand_test 2 3G -- python -m formal.mpcc_track_bound.prize --stage hand_test
         ;;
-    *) sed -n '2,11p' "$0"; exit 2 ;;
+    *) sed -n '2,13p' "$0"; exit 2 ;;
 esac

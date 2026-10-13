@@ -262,6 +262,32 @@ exit penalty unchanged (-600).
   (started automatically when wave 1's SAC-FOP runs end): `fop_global` x 3, `zop_global` seeds
   1, 2. Thread counts change no result (batch solves are bitwise identical across thread counts).
 
+## Phase 3z: SAC-ZOP with the entropy in z (`train3.py --entropy-coord z`; Shuyan 2026-10-13)
+
+Written after phase 3 and before any phase-3z step. Reason (found by Shuyan, checked in the code
+and the checkpoints): the SAC-FOP trainer (exp12 `instrumented_trainer.py`, lines 390-395) measures
+the policy entropy in the pre-squash coordinate z in [-1, 1], log p_z = log p_mu + ln(half-width);
+its normalised maximum is 2 ln 2 = 1.386, so the target -2 is reachable, and alpha fell from 0.05
+to 0.010-0.013 in all six SAC-FOP runs. `ZopTrainer3` followed leap-c's `SacZopTrainer`, which
+uses log p_mu itself; for the box [0.08, 0.40] the normalised maximum is 2 ln 0.32 = -2.279 < -2,
+the alpha loss can never change sign, and alpha rose monotonically from 0.05 to 0.40-0.50 in all
+six SAC-ZOP runs (`*_log_alpha.ckpt`). The two algorithms therefore did not share the entropy
+regularisation the protocol meant them to share, and the physical coordinate also adds
+-alpha ln(0.16)/0.5 = 3.67 alpha per step to the cost inside the critic's soft target.
+
+- Change: SAC-ZOP's alpha loss, actor loss and soft target use log p_z = log p_mu + ln 0.16, as
+  SAC-FOP does. Everything else is phase 3 unchanged: platform, box [0.08, 0.40], initial mu 0.10,
+  target entropy -2, initial alpha 0.05, learning rates, update schedule, both actors, seeds 0, 1,
+  2, 50 000 steps, validation every 5 000 steps, the success rule, and the test evaluation (last
+  and validation-selected checkpoint on the 60 test starts, `eval3 --set p3z`, same references).
+- Runs: `p3z_zop_{state,global}_seed{0,1,2}`; the loss statistics (alpha, entropy) are written
+  to `loss_log.csv` for these runs (the phase-3 SAC-ZOP runs logged them only in checkpoints).
+- The phase-3 SAC-ZOP runs (`p3_zop_*`) stay on disk and in the ledger unchanged; they are
+  superseded by phase 3z and not used in the thesis (Shuyan 2026-10-13). The SAC-FOP runs are not
+  rerun (they already use z).
+- Machine: thesis-vm, the six runs at once (one core each), then the test evaluation in 16
+  shards; the VM is stopped afterwards.
+
 ## Compute and machines
 
 All formal laps on `thesis-vm` (t2d-standard-16), one thread per job; the laptop for smoke
@@ -282,3 +308,4 @@ laps of the selected pair.
 | 2026-10-12 | Schedule grid scaled to +-0.06 in steps of 0.02 (ring +-0.08), before any phase-2 lap | Claude |
 | 2026-10-12 | Phase 2b added after the phase-2 results (grid did not reach the selected constant 0.35) | Shuyan |
 | 2026-10-12 | Phase 3 written before any phase-3 lap: box [0.08, 0.40], SAC-FOP and SAC-ZOP, two actors, 3 seeds (Shuyan), exit penalty unchanged; state-actor lr 1e-4 after the smoke test | Shuyan / Claude |
+| 2026-10-13 | Phase 3z: SAC-ZOP rerun with the entropy in z (its target -2 was unreachable in mu); phase-3 SAC-ZOP runs superseded, kept on disk | Shuyan (check and code by Claude) |

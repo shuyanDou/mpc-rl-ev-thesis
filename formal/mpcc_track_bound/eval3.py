@@ -3,6 +3,7 @@
     python -m formal.mpcc_track_bound.eval3 --stage plan                  # from validations only
     python -m formal.mpcc_track_bound.eval3 --stage run --shard 3/16      # each policy x 60 test starts
     python -m formal.mpcc_track_bound.eval3 --stage aggregate
+    python -m formal.mpcc_track_bound.eval3 --set p3z --stage plan       # phase 3z (SAC-ZOP, entropy in z)
 
 ``plan`` reads only the runs' validation files: per run the last checkpoint (50 000) and the
 checkpoint selected on validation (``track_012``: more admissible laps, then the faster mean
@@ -33,9 +34,22 @@ from formal.mpcc_track_bound import prize as Z
 from formal.mpcc_track_bound import prize2 as Q
 from formal.mpcc_track_bound.jobs import load_stage, run_shard, write_json
 
-ARMS = tuple(f"{a}_{b}" for a in ("fop", "zop") for b in ("state", "global"))
 SEEDS = (0, 1, 2)
+# phase 3: the 12 runs of 2026-10-12; phase 3z (2026-10-13): SAC-ZOP again with the entropy in z
+SETS = {
+    "p3": dict(prefix="p3", arms=tuple(f"{a}_{b}" for a in ("fop", "zop") for b in ("state", "global")),
+               stage="eval3"),
+    "p3z": dict(prefix="p3z", arms=("zop_state", "zop_global"), stage="eval3z"),
+}
+SET = "p3"
+ARMS = SETS[SET]["arms"]
 RUNS = tuple(f"p3_{arm}_seed{s}" for arm in ARMS for s in SEEDS)
+
+
+def use_set(name: str) -> None:
+    global SET, ARMS, RUNS
+    SET, ARMS = name, SETS[name]["arms"]
+    RUNS = tuple(f"{SETS[name]['prefix']}_{arm}_seed{s}" for arm in ARMS for s in SEEDS)
 LAST = 50_000
 STABLE_FROM = 30_000
 GAIN_S = 0.6
@@ -43,7 +57,7 @@ SMOKE = False
 
 
 def plan_path() -> Path:
-    return run_dir(B.EXPERIMENT, "eval3_plan") / "plan.json"
+    return run_dir(B.EXPERIMENT, f"{SETS[SET]['stage']}_plan") / "plan.json"
 
 
 def validations(run: str) -> list[dict]:
@@ -145,7 +159,7 @@ class Worker:
 
 def aggregate() -> None:
     p = json.loads(plan_path().read_text())
-    recs = load_stage("eval3", jobs())
+    recs = load_stage(SETS[SET]["stage"], jobs())
     refs = load_stage("const", Z.const_jobs()) + load_stage("const_ext", Q.const_ext_jobs())
     refs += load_stage("hand2_test", Q.hand2_test_jobs())
     ref_by = {}
@@ -169,7 +183,7 @@ def aggregate() -> None:
         entry["vs"] = {name: paired(laps, ref_by[key_], B.PRIMARY_RULE) for name, key_ in references.items()}
         table[f"{run}@{step}"] = entry
     ref_summary = {name: B.summarise(list(ref_by[k].values()), B.PRIMARY_RULE) for name, k in references.items()}
-    out = run_dir(B.EXPERIMENT, "eval3_summary")
+    out = run_dir(B.EXPERIMENT, f"{SETS[SET]['stage']}_summary")
     write_json(out / "summary.json", dict(plan=p, references=ref_summary, policies=table))
     lines = ["| policy | role | test track | lap [s] | vs const 0.10 [ms] | vs const 0.225 [ms] | vs const 0.35 [ms] | vs schedule [ms] |",
              "|---|---|---|---|---|---|---|---|"]
@@ -194,15 +208,18 @@ def main() -> None:
     parser.add_argument("--stage", required=True, choices=("plan", "run", "aggregate"))
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--set", choices=tuple(SETS), default="p3")
     args = parser.parse_args()
     SMOKE = args.smoke
+    use_set(args.set)
     if args.stage == "plan":
         plan()
     elif args.stage == "aggregate":
         aggregate()
     else:
         switches = B.configure_evaluation()
-        run_shard("eval3", args.shard, jobs(), Worker(), dict(switches=switches, smoke=SMOKE, phase=3))
+        run_shard(SETS[SET]["stage"], args.shard, jobs(), Worker(),
+                  dict(switches=switches, smoke=SMOKE, phase=3, set=SET))
 
 
 if __name__ == "__main__":

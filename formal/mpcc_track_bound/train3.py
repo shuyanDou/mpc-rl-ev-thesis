@@ -23,6 +23,14 @@ Algorithms (same actor, critic network, learning rates, discount and update sche
 
 Actors: ``state`` (MLP 3 x 256 on n, alpha, v and the curvature preview) or ``global`` (one mu
 per lap: two trainable scalars, drawn once per training episode and held).
+
+Entropy coordinate (phase 3z, Shuyan 2026-10-13). SAC-FOP (exp12's trainer) measures the policy
+entropy in the pre-squash coordinate z in [-1, 1] (log p_z = log p_mu + log(half-width)); its
+normalised maximum is 2 ln 2 = 1.386 and the target -2 is reachable. leap-c's SAC-ZOP measures it
+in mu itself; for the box [0.08, 0.40] the normalised maximum is 2 ln 0.32 = -2.279 < -2, so the
+temperature can only grow. ``--entropy-coord z`` gives SAC-ZOP the SAC-FOP coordinate (alpha loss,
+actor loss and the critic's soft target); the phase-3 SAC-ZOP runs (``p3_zop_*``) used
+``physical`` and are kept unchanged, the corrected runs are named ``p3z_zop_*``.
 """
 
 from __future__ import annotations
@@ -78,7 +86,12 @@ BATCH = 64
 BUFFER = 40_000
 
 
-def run_name(algo: str, actor: str, seed: int) -> str:
+ENTROPY_COORDS = ("physical", "z")
+
+
+def run_name(algo: str, actor: str, seed: int, entropy_coord: str = "physical") -> str:
+    if algo == "zop" and entropy_coord == "z":
+        return f"p3z_{algo}_{actor}_seed{seed}"
     return f"p3_{algo}_{actor}_seed{seed}"
 
 
@@ -148,6 +161,13 @@ class ZopTrainer3(SacZopTrainer):
     actor_start_step: int = 0
     critic_min_updates: int = 0
     policy_delay: int = 1
+    entropy_z: bool = False      # True: entropy in z (as SAC-FOP); False: in mu (leap-c, phase 3)
+
+    def log_shift(self) -> torch.Tensor | float:
+        """log|d mu / d z| summed over the parameters: log p_z = log p_mu + log_shift."""
+        if not self.entropy_z:
+            return 0.0
+        return torch.log(self.pi.param_distribution.scale).sum()
 
     def use_scaling_critic(self, obs_space) -> None:
         cfg = self.cfg
@@ -209,7 +229,8 @@ class ZopTrainer3(SacZopTrainer):
                 o, a, r, o_prime, te = self.buffer.sample(self.cfg.batch_size)
                 pi_o = self.pi(o, None, only_param=True)
                 a_pi = pi_o.param
-                log_p = pi_o.log_prob / self.entropy_norm
+                shift = self.log_shift()
+                log_p = (pi_o.log_prob + shift) / self.entropy_norm
                 actor_on = (self.state.step >= self.actor_start_step
                             and self.critic_updates >= self.critic_min_updates
                             and self.critic_updates % self.policy_delay == 0)
@@ -225,7 +246,7 @@ class ZopTrainer3(SacZopTrainer):
                     q_target = torch.cat(self.q_target(o_prime, pi_o_prime.param), dim=1)
                     q_target = torch.min(q_target, dim=1, keepdim=True).values
                     factor = self.cfg.entropy_reward_bonus / self.entropy_norm
-                    q_target = q_target - alpha * pi_o_prime.log_prob * factor
+                    q_target = q_target - alpha * (pi_o_prime.log_prob + shift) * factor
                     target = r[:, None] + self.cfg.gamma * (1 - te[:, None]) * q_target
                 q = torch.cat(self.q(o, a), dim=1)
                 q_loss = (q - target).square().mean()
@@ -247,7 +268,8 @@ class ZopTrainer3(SacZopTrainer):
                 self.report_stats("loss", {"q_loss": q_loss.item(), "pi_loss": float(pi_loss),
                                            "alpha": alpha, "q": q.mean().item(),
                                            "q_target": target.mean().item(),
-                                           "entropy": -log_p.mean().item()}, verbose=True)
+                                           "entropy": -log_p.mean().item()},
+                                  verbose=not self.entropy_z)   # phase 3z: always written
             yield 1, float(reward)
 
 
@@ -291,8 +313,13 @@ def main() -> None:
     parser.add_argument("--val-freq", type=int, default=VAL_FREQ)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--run-name", default=None)
+    parser.add_argument("--entropy-coord", choices=ENTROPY_COORDS, default=None,
+                        help="SAC-ZOP only; default physical (phase 3). SAC-FOP always uses z")
     args = parser.parse_args()
-    out = run_dir(B.EXPERIMENT, args.run_name or run_name(args.algo, args.actor, args.seed))
+    if args.algo == "fop" and args.entropy_coord == "physical":
+        raise SystemExit("SAC-FOP measures the entropy in z (exp12's trainer); --entropy-coord physical is not available")
+    coord = "z" if args.algo == "fop" else (args.entropy_coord or "physical")
+    out = run_dir(B.EXPERIMENT, args.run_name or run_name(args.algo, args.actor, args.seed, coord))
     if out.exists():
         raise SystemExit(f"{out} already exists; formal runs are never resumed or overwritten")
 
@@ -306,6 +333,7 @@ def main() -> None:
     else:
         cfg = zop_cfg(args.seed, args.steps, args.val_freq, args.actor)
     record = manifest.start(out, B.EXPERIMENT, dict(phase=3, algo=args.algo, actor=args.actor,
+                                                    entropy_coordinate=coord,
                                                     trainer=asdict(cfg), controller=kwargs), seed=args.seed)
     status, trainer, t0 = "failed", None, time.monotonic()
     try:
@@ -319,6 +347,7 @@ def main() -> None:
         else:
             trainer = ZopTrainer3(**common)
             trainer.use_scaling_critic(train_env.observation_space)
+            trainer.entropy_z = coord == "z"
         trainer.controller_kwargs = kwargs
         trainer.fallback = exp12.Fallback(kwargs, exp12.make_env().unwrapped.cfg)
         trainer.actor_start_step = ACTOR_START
@@ -363,6 +392,11 @@ def main() -> None:
             train_start=TRAIN_START, actor_start_step=ACTOR_START, critic_min_updates=CRITIC_MIN_UPDATES,
             policy_delay=POLICY_DELAY, target_entropy=trainer.target_entropy,
             entropy_norm=getattr(trainer, "entropy_norm", None),
+            entropy_coordinate=coord,
+            log_scale=float(torch.log(trainer.pi.param_distribution.scale).sum()),
+            normalised_entropy_max=float((np.log(2.0) if coord == "z" else
+                                          np.log(2.0 * float(trainer.pi.param_distribution.scale[0])))
+                                         / getattr(trainer, "entropy_norm", 1.0)),
             critic=("scaling extractor, Q(s, mu)" if args.algo == "zop" else "scaling extractor, Q(s, u)"),
             validation_starts=list(B.VALIDATION_STARTS), rules=list(B.RULES), primary_rule=B.PRIMARY_RULE,
             pair_supervision=pair_info))
