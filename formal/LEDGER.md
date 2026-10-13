@@ -869,6 +869,7 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 | `pairs3_gate` | offline SAC-FOP critic (11 observations) on the pair loss alone, 5 000 updates | thesis-vm | 1 | 2026-10-12 14:40 | **0.586 < 0.65: FAIL** (positive 0.687, negative 0.486); per protocol the SAC-FOP arms run anyway |
 | `p3_*` wave 1 | fop_state seeds 0-2 (4 batch threads), zop_state seeds 0-2, zop_global seed 0 (1 thread); 50 000 steps each | thesis-vm | 7 | 2026-10-12 14:40 | SAC-ZOP runs finished 15:35-15:40 (0.066-0.071 s/step); SAC-FOP fop_state runs finished 21:48-21:51 |
 | `p3_*` wave 2 | rearranged to save time (no result changes): zop_global seeds 1-2 and fop_global seed 0 started when wave 1's SAC-ZOP runs ended; fop_global seeds 1-2 start (unit `exp-p3-wave2b`) when the fop_state runs end; unit `exp-p3-wave2` stopped | thesis-vm | 5 | 2026-10-12 15:40 (3 runs), 21:51 (2 runs) | finished: zop_global seeds 1-2 16:36-16:37, fop_global seed 0 22:46, seeds 1-2 2026-10-13 04:47-04:48; thesis-vm stopped by the idle watcher 05:28. The project's billing was off when checked on 10-13 (education billing account closed; Shuyan moved the project to another account); no run was affected |
+| `eval3` | phase-3 test evaluation: per run the last (50 000) and the validation-selected checkpoint x 60 test starts (8100-8159), code `a4bcbe4` (eval3 `b6ff6fd`) | thesis-vm | 16 | 2026-10-13 13:27 | finished ~13:40; aggregated on the VM; pulled; thesis-vm stopped |
 
 ### 6.3 结果 / Results
 
@@ -939,6 +940,24 @@ Above each ceiling the pass count flips between 0 and 20 from one mu to the next
 | 归因 Attribution (test, track_012) | constant 0.38 (the schedule's straight value): 42/60, 5.108 s, schedule -0.2 ms (same lap) on the 42; constant 0.375 35/60, 0.37 12/60, 0.43 47/60 4.982 s. The schedule's gain over 0.35 is that it holds the speed of 0.38 without exits |
 | 邻域 Neighbourhood (validation) | a sieve: (0.37, 0.35) 4/20, (0.39, 0.35) 13/20, (0.38, 0.33) 1/20, (0.38, 0.37) 11/20, (0.36, 0.35) 0/20; constants 0.355-0.45 mostly 0/20 except 0.38 18/20, 0.405 20/20 (5.695 s), 0.43 16/20 (4.982 s) |
 
+**阶段 3 / Phase 3** (`eval3_plan/plan.json`, `eval3_summary/{summary.json, table.md}`; initial mu 0.10 = 7.314 s on validation,
+7.316 s on test). Success rule (fixed before the runs; >= 2 of 3 seeds: last checkpoint 20/20 and >= 0.6 s faster than step 0, and
+20/20 at every checkpoint from 30 000): **zop_global 2/3 SUCCESS** (seeds 1, 2); zop_state 0/3 (all last checkpoints 20/20 and 0.73-1.20 s
+faster, but one checkpoint in 30k-50k below 20/20 in every seed); fop_state 0/3; fop_global 0/3 (seed 2 last 20/20 5.447 s, unstable before).
+
+| 组 Arm | 测试 Test, last checkpoints (track, lap) | 测试 Test, validation-selected checkpoints | mu at 50k |
+|---|---|---|---|
+| zop_global | 60/60 6.664, 60/60 6.579, 60/60 6.471 | 60/60 5.996 / 6.112 / 6.061 | 0.191-0.214 |
+| zop_state | 60/60 6.542, 59/60 6.098, 60/60 6.591 | 60/60 6.542 / 5.953 / 6.252 | 0.181-0.233 |
+| fop_state | 18/60 6.069, 36/60 6.218, 21/60 5.982 | 60/60 6.208 / 59/60 6.031 / 60/60 5.873 | 0.240-0.261 |
+| fop_global | 11/60 5.698, 43/60 5.422, 60/60 5.447 | 58/60 5.655 / 60/60 6.080 / 60/60 5.447 | 0.274-0.307 |
+
+All 12 SAC-ZOP checkpoints are 59-60/60 on test and 0.65-1.36 s faster than the initial constant (paired 95 % intervals above 0);
+none reaches the constant 0.35 (58/60, 5.217 s) or the schedule (0.38, 0.35) (60/60, 5.109 s). SAC-ZOP raised mu into 0.15-0.25 and
+backed off after touching the sieve edge near 0.25; SAC-FOP pushed mu to 0.24-0.31 within 5 000-20 000 steps and stayed inside the
+sieve (pair gate 0.586 failed). / SAC-ZOP 的 12 个检查点在测试集上都几乎全部留在赛道内，比初值快 0.65-1.36 s；SAC-FOP 把 mu 推进筛子区，
+最后的检查点大多出界。
+
 ### 6.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -954,3 +973,4 @@ Above each ceiling the pass count flips between 0 and 20 from one mu to the next
 | 2026-10-12 | 加做阶段 2b（看了阶段 2 结果后由 Shuyan 要求）：常数 0.355-0.450 和以 0.35 为中心的 32 组调度 / phase 2b added after the phase-2 results at Shuyan's request: constants 0.355-0.450 and 32 schedules around 0.35 | 阶段 2 的调度网格没有覆盖到选出的常数 0.35 / the phase-2 schedule grid did not reach the selected constant 0.35 |
 | 2026-10-12 | 阶段 2b 完成：调度 (0.38, 0.35) 在测试集上比常数 0.35 快 108.4 ms，60/60 对 58/60，判定为有可赢空间；它和常数 0.38 一样快，但不出界；邻域是筛子 / phase 2b done: schedule (0.38, 0.35) +108.4 ms over constant 0.35 on test, 60/60 vs 58/60, prize; same lap as constant 0.38 but without its exits; neighbourhood is a sieve; VM stopped | 结果 / result |
 | 2026-10-12 | 阶段 3 写进协议（跑之前）：新平台，mu 范围 [0.08, 0.40]，初值 0.10，SAC-FOP（加新平台成对数据）和 SAC-ZOP（照 leap-c 官方 scripts/run_sac_zop.py），两种 actor，每组 3 个 seed，5 万步，出界惩罚不变；随状态 actor 学习率 1e-4（冒烟时 3e-4 在 62 次更新内把 mu 推到 0.31）；thesis-vm 分两批；代码 `4663669` / phase 3 written before any lap: new platform, box [0.08, 0.40], start 0.10, SAC-FOP (new-platform pairs) and SAC-ZOP (following leap-c's official scripts/run_sac_zop.py), two actors, 3 seeds, 50 000 steps, exit penalty unchanged; state-actor lr 1e-4 (3e-4 reached mu 0.31 within 62 updates in the smoke test); thesis-vm in two waves; code `4663669` | Shuyan 2026-10-12 (3 seeds set by Shuyan) |
+| 2026-10-13 | 阶段 3 完成：SAC-ZOP 每圈一个 mu 按事先标准成功（2/3）；所有 SAC-ZOP 检查点测试 59-60/60、比初值快 0.65-1.36 s；SAC-FOP 不稳定 / phase 3 done: zop_global meets the success rule (2/3); every SAC-ZOP checkpoint 59-60/60 on test and 0.65-1.36 s faster than the start; SAC-FOP unstable | 结果 / result |
