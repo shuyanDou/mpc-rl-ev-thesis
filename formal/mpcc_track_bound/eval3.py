@@ -91,8 +91,9 @@ def plan() -> None:
                         curve=[dict(step=v["step"], **{k: v["summary"][B.PRIMARY_RULE][k] for k in
                                     ("pass_count", "mean_lap_passed", "mu_lap_mean", "mu_lap_p90_p10",
                                      "exit_laps", "solver_fail_laps")}) for v in vals])
-    arms = {arm: dict(seeds_successful=sum(out[f"p3_{arm}_seed{s}"]["success"] for s in SEEDS),
-                      success=sum(out[f"p3_{arm}_seed{s}"]["success"] for s in SEEDS) >= 2) for arm in ARMS}
+    pre = SETS[SET]["prefix"]
+    arms = {arm: dict(seeds_successful=sum(out[f"{pre}_{arm}_seed{s}"]["success"] for s in SEEDS),
+                      success=sum(out[f"{pre}_{arm}_seed{s}"]["success"] for s in SEEDS) >= 2) for arm in ARMS}
     write_json(plan_path(), dict(runs=out, arms=arms, rule=dict(
         a=f"last checkpoint 20/20 {B.PRIMARY_RULE} and >= {GAIN_S} s faster than step 0",
         b=f"20/20 at every checkpoint from {STABLE_FROM}", arm="at least 2 of 3 seeds")))
