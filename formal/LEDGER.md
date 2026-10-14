@@ -871,7 +871,7 @@ library suffix `_nz<value>`; None leaves every earlier controller unchanged)。�
 | `p3_*` wave 2 | rearranged to save time (no result changes): zop_global seeds 1-2 and fop_global seed 0 started when wave 1's SAC-ZOP runs ended; fop_global seeds 1-2 start (unit `exp-p3-wave2b`) when the fop_state runs end; unit `exp-p3-wave2` stopped | thesis-vm | 5 | 2026-10-12 15:40 (3 runs), 21:51 (2 runs) | finished: zop_global seeds 1-2 16:36-16:37, fop_global seed 0 22:46, seeds 1-2 2026-10-13 04:47-04:48; thesis-vm stopped by the idle watcher 05:28. The project's billing was off when checked on 10-13 (education billing account closed; Shuyan moved the project to another account); no run was affected |
 | `eval3` | phase-3 test evaluation: per run the last (50 000) and the validation-selected checkpoint x 60 test starts (8100-8159), code `a4bcbe4` (eval3 `b6ff6fd`) | thesis-vm | 16 | 2026-10-13 13:27 | finished ~13:40; aggregated on the VM; pulled; thesis-vm stopped |
 | `smoke_p3z_*` (laptop) | phase 3z smoke: SAC-ZOP entropy in z, global and state actor, seed 0, 1 200 steps, scratch output, code = `360a1ca` (uncommitted then) | laptop | 2 | 2026-10-13 | step 0 20/20 7.314 s (= phase 3); alpha 0.0500 -> 0.0498 (falls, as SAC-FOP); normalised z-entropy -0.66 > target -2; loss_log.csv written |
-| `p3z_*` + `eval3z` | phase 3z: SAC-ZOP x {state, global} x seeds 0-2 with the entropy in z, 50 000 steps, 1 thread each; then test laps of the last and the validation-selected checkpoint x 60 test starts (16 shards); unattended via `chain3z.sh` (unit `exp-p3z-chain`); code `360a1ca` | thesis-vm | 6 + 16 | 2026-10-13 15:53 (first chain start 15:52 failed at once: relative path under systemd-run; nothing ran) | running |
+| `p3z_*` + `eval3z` | phase 3z: SAC-ZOP x {state, global} x seeds 0-2 with the entropy in z, 50 000 steps, 1 thread each; then test laps of the last and the validation-selected checkpoint x 60 test starts (16 shards); unattended via `chain3z.sh` (unit `exp-p3z-chain`); code `360a1ca` | thesis-vm | 6 + 16 | 2026-10-13 15:53 (first chain start 15:52 failed at once: relative path under systemd-run; nothing ran) | training finished (0.067-0.073 s/step, wall 56-61 min each); the chain's test plan then failed (eval3 used the phase-3 run prefix, KeyError, no test lap run) and the idle watcher stopped the VM; fixed in `6eead49` (phase-3 plan reproduced identically), VM restarted 2026-10-14, plan + 16 shards + aggregate 12:11-12:16 UTC, pulled, thesis-vm stopped; failed logs kept in `failed_eval3z_20261013/` |
 
 ### 6.3 结果 / Results
 
@@ -962,6 +962,29 @@ backed off after touching the sieve edge near 0.25; SAC-FOP pushed mu to 0.24-0.
 sieve (pair gate 0.586 failed). / SAC-ZOP 的 12 个检查点在测试集上都几乎全部留在赛道内，比初值快 0.65-1.36 s；SAC-FOP 把 mu 推进筛子区，
 最后的检查点大多出界。
 
+**阶段 3z / Phase 3z** (`eval3z_plan/plan.json`, `eval3z_summary/{summary.json, table.md}`; SAC-ZOP, entropy in z, everything else as phase 3)
+
+| Run | validation curve (step k: inside/20, lap s, mu) highlights | exits in training (of 220) | last ckpt test | selected ckpt test | rule |
+|---|---|---|---|---|---|
+| zop_global s0 | 20/20 at every checkpoint; 30k 6.372 (mu .218) -> 50k 6.502 (.202) | 0 | 60/60 6.501 (+815 ms) | 30k 60/60 6.372 (+944) | a, b: SUCCESS |
+| zop_global s1 | 20/20 at every checkpoint; 35k 6.292 (.234) -> 50k 6.368 (.224) | 0 | 60/60 6.367 (+948) | 35k 60/60 6.283 (+1033) | a, b: SUCCESS |
+| zop_global s2 | 30k 1/20 (mu .236, probed the sieve edge), 35k back to 20/20 (.223); 50k 6.462 (.206) | 19 | 60/60 6.464 (+852) | 40k 60/60 6.371 (+944) | a only |
+| zop_state s0 | 5k 9/20 (.283), 40k 8/20; 50k 20/20 6.576 (.159) | 32 | 60/60 6.581 (+734) | 30k 60/60 6.566 (+749) | a only |
+| zop_state s1 | 15k 0/20; 50k 19/20 6.632 (.156) | 41 | 58/60 6.630 (+685; 2 exits at s 7.80) | 35k 60/60 6.358 (+957) | neither |
+| zop_state s2 | 5k 0/20 (.256), 35k 0/20 (.217); 50k 20/20 6.581 (.187) | 55 | 60/60 6.583 (+733) | 45k 60/60 6.330 (+986) | a only |
+
+Success rule (as phase 3): **zop_global 2/3 SUCCESS** (seeds 0, 1); zop_state 0/3. Test: 718/720 laps inside over the 12
+checkpoints; gain over the initial constant 0.10 (7.316 s) +685 to +1033 ms (paired 95 % intervals all above 0); the per-lap actor
+ends level with const 0.225 (6.369 s): last checkpoints -132 / +1 / -95 ms, selected -3 / +86 / -2 ms. Last lap-mean mu 0.156-0.224
+(all below the sieve edge 0.243). Temperature: per-lap actor alpha 0.05 -> 0.014-0.023 with the normalised z-entropy settling near
+the target (-1.3 to -2.5); state actor alpha 0.05 -> 0.043 then up to 0.12-0.18 as its entropy fell below the target (-2.2 to -2.6 at
+the end) -- the regulator acting in both directions, unlike phase 3 (0.05 -> 0.40-0.50, target unreachable). Per-lap actor's sampled
+mu at 50k (5-95 %): [0.182, 0.222], [0.206, 0.243], [0.175, 0.240] (phase 3: [0.14, 0.26], [0.15, 0.26], [0.11, 0.34]).
+Compared with the superseded phase-3 SAC-ZOP: smaller top gains (phase 3 +652 to +1363 ms) and more training exits for the state
+actor (32-55 vs 15-21); the per-lap actor is the more stable of the two in both phases.
+/ 阶段 3z：每圈一个 mu 的 SAC-ZOP 按事先标准成功（seed 0、1，训练中 0 次出界）；12 个测试检查点 718/720 圈在界内，比初值快 0.69-1.03 s，
+每圈一个 mu 的 actor 最后停在常数 0.225 的水平；随状态 actor 训练中出界 32-55 圈，不满足标准；alpha 现在双向调节（不再单调上涨）。
+
 ### 6.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -979,3 +1002,4 @@ sieve (pair gate 0.586 failed). / SAC-ZOP 的 12 个检查点在测试集上都�
 | 2026-10-12 | 阶段 3 写进协议（跑之前）：新平台，mu 范围 [0.08, 0.40]，初值 0.10，SAC-FOP（加新平台成对数据）和 SAC-ZOP（照 leap-c 官方 scripts/run_sac_zop.py），两种 actor，每组 3 个 seed，5 万步，出界惩罚不变；随状态 actor 学习率 1e-4（冒烟时 3e-4 在 62 次更新内把 mu 推到 0.31）；thesis-vm 分两批；代码 `4663669` / phase 3 written before any lap: new platform, box [0.08, 0.40], start 0.10, SAC-FOP (new-platform pairs) and SAC-ZOP (following leap-c's official scripts/run_sac_zop.py), two actors, 3 seeds, 50 000 steps, exit penalty unchanged; state-actor lr 1e-4 (3e-4 reached mu 0.31 within 62 updates in the smoke test); thesis-vm in two waves; code `4663669` | Shuyan 2026-10-12 (3 seeds set by Shuyan) |
 | 2026-10-13 | 阶段 3 完成：SAC-ZOP 每圈一个 mu 按事先标准成功（2/3）；所有 SAC-ZOP 检查点测试 59-60/60、比初值快 0.65-1.36 s；SAC-FOP 不稳定 / phase 3 done: zop_global meets the success rule (2/3); every SAC-ZOP checkpoint 59-60/60 on test and 0.65-1.36 s faster than the start; SAC-FOP unstable | 结果 / result |
 | 2026-10-13 | 阶段 3z：SAC-ZOP 改在 z 坐标里算熵后重跑（2 种 actor x 3 个 seed，其余设置全同阶段 3）。原因：SAC-FOP 的训练器在 z 坐标算熵，归一化上限 2ln2 = 1.386，目标 -2 可达，alpha 0.05 -> 0.010-0.013；阶段 3 的 SAC-ZOP 照 leap-c 原版在 mu 本身算熵，box [0.08, 0.40] 的归一化上限 2ln0.32 = -2.279 < -2，alpha 只能涨，六个运行都从 0.05 单调涨到 0.40-0.50（检查点 *_log_alpha.ckpt）。阶段 3 的 6 个 SAC-ZOP 运行保留在硬盘和本账本里，不再用于论文；代码 `360a1ca` / phase 3z: SAC-ZOP rerun with the entropy in z (2 actors x 3 seeds, everything else as phase 3). SAC-FOP measures it in z (normalised maximum 1.386, target -2 reachable, alpha 0.05 -> 0.010-0.013); phase-3 SAC-ZOP used mu itself (maximum -2.279 < -2), so alpha rose monotonically 0.05 -> 0.40-0.50 in all six runs. The phase-3 SAC-ZOP runs are kept but superseded and not used in the thesis; code `360a1ca` | Shuyan 2026-10-13（发现问题并决定重跑；核对和代码 Claude）|
+| 2026-10-14 | 阶段 3z 完成。eval3 的 p3z 计划写死了阶段 3 的运行前缀（KeyError，测试圈没跑），修复 `6eead49` 后补跑测试；结果：每圈一个 mu 的 SAC-ZOP 2/3 成功，718/720 测试圈在界内，比初值快 0.69-1.03 s / phase 3z done: the p3z test plan used the phase-3 prefix (KeyError, no test lap run), fixed in `6eead49` and rerun; zop_global 2/3 SUCCESS, 718/720 test laps inside, +0.69 to +1.03 s over the start | 结果 / result |
