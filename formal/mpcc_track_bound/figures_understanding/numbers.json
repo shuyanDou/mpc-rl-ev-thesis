@@ -1,0 +1,141 @@
+{
+ "fig1": {
+  "mus": [
+   0.1,
+   0.105,
+   0.11,
+   0.115,
+   0.12,
+   0.125,
+   0.13,
+   0.135,
+   0.14,
+   0.145,
+   0.15,
+   0.155,
+   0.16,
+   0.165,
+   0.17,
+   0.175,
+   0.18,
+   0.185,
+   0.19,
+   0.195,
+   0.2,
+   0.205,
+   0.21,
+   0.215,
+   0.22,
+   0.225,
+   0.23,
+   0.235,
+   0.24,
+   0.245,
+   0.25,
+   0.255,
+   0.26,
+   0.265,
+   0.27,
+   0.275,
+   0.28,
+   0.285,
+   0.29,
+   0.295,
+   0.3
+  ],
+  "rows": [
+   "z0p1_smooth",
+   "z10_smooth",
+   "z30_smooth",
+   "z100_smooth",
+   "z1000_smooth",
+   "z0p1_tight",
+   "z10_tight",
+   "z30_tight",
+   "z100_tight",
+   "z1000_tight"
+  ],
+  "clean_top": {
+   "z0p1_smooth": 0.115,
+   "z10_smooth": 0.175,
+   "z30_smooth": 0.185,
+   "z100_smooth": 0.185,
+   "z1000_smooth": 0.185,
+   "z0p1_tight": null,
+   "z10_tight": 0.11,
+   "z30_tight": null,
+   "z100_tight": 0.115,
+   "z1000_tight": 0.115
+  },
+  "stepend_laps": {
+   "z0p1_smooth": 696,
+   "z10_smooth": 241,
+   "z30_smooth": 0,
+   "z100_smooth": 0,
+   "z1000_smooth": 0,
+   "z0p1_tight": 772,
+   "z10_tight": 560,
+   "z30_tight": 526,
+   "z100_tight": 483,
+   "z1000_tight": 455
+  }
+ },
+ "fig2": {
+  "0.12": {
+   "ceiling": 0.185,
+   "best_mu": 0.185,
+   "best_lap": 6.4549423380009,
+   "stepend_exits": 0,
+   "exits": 620
+  },
+  "0.11": {
+   "ceiling": 0.205,
+   "best_mu": 0.2,
+   "best_lap": 6.321643813191864,
+   "stepend_exits": 0,
+   "exits": 400
+  },
+  "0.10": {
+   "ceiling": 0.25,
+   "best_mu": 0.25,
+   "best_lap": 5.951290472838645,
+   "stepend_exits": 0,
+   "exits": 266
+  },
+  "0.09": {
+   "ceiling": 0.27,
+   "best_mu": 0.27,
+   "best_lap": 6.194678540801525,
+   "stepend_exits": 0,
+   "exits": 142
+  }
+ },
+ "fig4": {
+  "safe_top": 0.242,
+  "first_bad": 0.243,
+  "n_safe": 31,
+  "best_safe": 0.241,
+  "best_safe_val": 5.986860566738471,
+  "best_safe_test": 5.987500211431991,
+  "best_safe_maxn": 0.09848444783575169,
+  "islands": [
+   0.244,
+   0.245,
+   0.246,
+   0.251,
+   0.254,
+   0.257,
+   0.258,
+   0.259,
+   0.26,
+   0.3,
+   0.305,
+   0.405
+  ],
+  "val_selected": 0.35,
+  "val_selected_test_in": 58,
+  "maxn_safe": 0.09848798429799414,
+  "maxn_ctrl_all": 0.09936220205862208,
+  "fastest_80of80": 0.305
+ }
+}
