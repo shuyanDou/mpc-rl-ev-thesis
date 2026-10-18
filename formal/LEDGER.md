@@ -21,7 +21,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | — |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
-| 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 运行中 / running | — |
+| 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | — |
 
 ---
 
@@ -1352,10 +1352,45 @@ path); a_lat not ruled; smoke test, then the map again on the new platform with 
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `reconcile` → `seed0_*` → `val_*` | `chain.sh`（unit `exp-muqcz-chain`），代码见下 / code below | thesis-vm（16 核 / 16 cores） | 1 + 16 + 16 | tbd | running |
+| `reconcile` → `seed0_*` → `val_*` | `chain.sh`（unit `exp-muqcz-chain`），代码 `baa9d33`（推送时 HEAD `1330918`，只多了 LEDGER）/ code `baa9d33` (pushed HEAD `1330918`, LEDGER only on top) | thesis-vm（16 核 / 16 cores） | 1 + 16 + 16 | 2026-10-18 17:21 | reconcile 3/3 bitwise; seed0 done ~17:25; val shards finished ~18:05-18:31 (2422-3967 s each, 720 laps); chain's wait loop ended early (log says 'val done 17:35', see 11.5), no result affected; VM left idle until 2026-10-18 23:17 UTC (the waiting session had ended), then pulled and stopped |
 
-### 11.3 改动记录 / Change log
+### 11.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 每圈记录 / lap records | VM `~/thesis/output/formal/mpcc_mu_qc_map_z100/{reconcile,seed0_*,val_*}/`; pulled `gce_results/thesis-vm/formal/mpcc_mu_qc_map_z100/` |
+| 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_mu_qc_map_z100/summary/{summary.json, pairs.csv, fig_mu_qc_map.png}` |
+| 重新汇总 / re-analysis | `python -m formal.mpcc_mu_qc_map_z100.map --stage aggregate --root gce_results/thesis-vm/formal/mpcc_mu_qc_map_z100` |
+
+### 11.4 主要结果 / Headline results
+
+**中文。** 对账 3/3 逐位相同。seed0：556/576 在界内。验证（20 个只扰动 n 的起点）：510/576 组 20/20，其中 497 组构成连续安全区域。
+μ ≤ 0.35 的 416 组（§9 的整张网格）全部 20/20。连续安全上限：q_c 1 为 μ 0.35，1.26-3.16 为 0.40，3.98-5.01 为 0.50，6.31 为 0.60，
+7.94-10 为 1.5，12.6 为 2.0，15.8 为 1.2，20-30 为 2.0（网格顶端）。上限之上多为部分通过（6-19/20，随起点而变），不再是 §9 那种全有全无的
+筛子。连续区域内圈速平滑单调（μ 加一格变慢 > 20 ms 的 15/481，q_c 升一格变快 > 20 ms 的 17/459；起点间标准差中位数 19 ms）。主方向：
+λ2/λ1 = 0.016，圈速主要取决于 ln μ − 0.45 ln q_c（单一组合 R² 0.962）；等圈速线斜率 d ln μ/d ln q_c：μ ≤ 0.35 中位数 0.41，μ > 0.35 中位数 0.55；
+可见的安全边界斜率 0.55，与等圈速线近乎平行。沿可见边界圈速 5.68 s（q_c 1）→ 5.56 s（q_c 6.31）；q_c ≥ 7.94 时边界在网格之外。最快：
+(μ 2.0, q_c 12.6) 5.297 s（20/20，网格顶端），前十都在 μ 1.2-2.0、q_c 8-30；μ ≤ 0.35 内最快 (0.35, 1) 5.680 s。界内 11 177 圈在控制时刻
+\|a_lat\| 全部 ≤ 4.0（节点超限只出现在 32 圈出界圈里）。验证出界 343 圈：前几个弯（s < 4）191、弯 D（s 7.7-7.9）110、其他 42。求解失败
+1681 次（全由回退接管；μ ≤ 0.35 每圈 0.11 次，μ 1-2 每圈 0.43 次）。与 §9 在双方都 20/20 的 270 组上比，新平台慢，中位数 153 ms（9-953 ms），
+例如 (0.22, 2.0) 5.571 → 5.939 s，(0.32, 3.98) 5.155 → 5.771 s。
+
+**English.** Reconcile 3/3 bitwise. Seed 0: 556/576 inside. Validation (20 n-only starts): 510/576 pairs 20/20, 497 contiguous. All 416
+pairs with μ ≤ 0.35 (§9's whole grid) are 20/20. Contiguous ceiling: μ 0.35 at q_c 1, 0.40 for 1.26-3.16, 0.50 for 3.98-5.01, 0.60 at
+6.31, 1.5 for 7.94-10, 2.0 at 12.6, 1.2 at 15.8, 2.0 (grid top) for 20-30. Above it most pairs pass partly (6-19/20, start-dependent), not
+§9's all-or-none sieve. Inside, the lap is smooth and monotone (15/481 and 17/459 neighbour steps against the trend > 20 ms; median
+start-to-start std 19 ms). Active subspace λ2/λ1 = 0.016: the lap depends mainly on ln μ − 0.45 ln q_c (R² 0.962 for one combination);
+iso-lap slope d ln μ / d ln q_c median 0.41 for μ ≤ 0.35 and 0.55 above; the visible safe boundary has slope 0.55, nearly parallel to the
+iso-lap lines; along it the lap goes 5.68 s (q_c 1) to 5.56 s (q_c 6.31); for q_c ≥ 7.94 the boundary lies beyond the grid. Fastest:
+(μ 2.0, q_c 12.6) 5.297 s (20/20, grid top); the top ten are at μ 1.2-2.0, q_c 8-30; fastest with μ ≤ 0.35: (0.35, 1) 5.680 s. All 11 177
+inside laps keep \|a_lat\| ≤ 4.0 at every control instant (node excesses only in 32 exit laps). 343 validation exits: first corners
+(s < 4) 191, corner D (s 7.7-7.9) 110, other 42. 1681 failed solves, all taken by the fallback (0.11 per lap for μ ≤ 0.35, 0.43 for μ 1-2).
+Against §9 on the 270 pairs safe in both, the new platform is slower by a median 153 ms (9-953 ms), e.g. (0.22, 2.0) 5.571 → 5.939 s,
+(0.32, 3.98) 5.155 → 5.771 s.
+
+### 11.5 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）；冒烟后 μ 网格扩展到 2.0 / protocol written before any formal lap; μ grid extended to 2.0 after the smoke test | Shuyan / Claude |
+| 2026-10-19 | 运行完成并汇总。`chain.sh` 的等待循环用 `systemctl … \| grep -q .`，在 pipefail 下 grep 提前关管道会让 systemctl 报 broken pipe、循环提前结束（日志 17:35 的 'val done' 早于分片实际结束），结果不受影响；已改为 `[ -n "$(systemctl …)" ]`（本章和 §9 的 chain.sh）。等待会话中途结束，VM 空转到 23:17 UTC 才取回并关机 / runs finished and aggregated; the chain's wait loop (`systemctl … \| grep -q .` under pipefail) ended early on a broken pipe, no result affected, fixed in both chain.sh; the waiting session ended, so the VM idled until 23:17 UTC before the pull and stop | 结果、工具修复 / result, tooling fix |

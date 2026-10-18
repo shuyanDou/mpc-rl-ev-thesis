@@ -17,7 +17,9 @@ n=16
 
 wait_for() {  # wait_for UNIT_GLOB
     sleep 30
-    while systemctl --user list-units "$1" --state=active --no-legend | grep -q .; do sleep 30; done
+    # not `systemctl ... | grep -q .`: with pipefail, grep -q closing the pipe early makes systemctl
+    # fail (broken pipe) and the loop end while units are still active (2026-10-18)
+    while [ -n "$(systemctl --user list-units "$1" --state=active --no-legend)" ]; do sleep 30; done
 }
 
 for set in seed0 val; do
