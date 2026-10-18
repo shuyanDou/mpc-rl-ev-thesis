@@ -20,7 +20,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | — |
-| 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 运行中 / running | — |
+| 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
 
 ---
 
@@ -1293,12 +1293,14 @@ written before any step）。
 
 | 运行 Run | 机器 Machine | 代码 Code | 步数 Steps | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `p3_fop_nopair_state_seed0` | thesis-vm, CPUs 8–15（`taskset -cp` 已核对 / checked） | `b96d7d5`（2026-10-18 16:46 UTC 推送 / pushed） | 100 000 | 2026-10-18 16:48:23 | running |
-| `p3_fop_nopair_global_seed0` | thesis-vm, CPUs 8–15（`taskset -cp` 已核对 / checked） | `b96d7d5`（2026-10-18 16:46 UTC 推送 / pushed） | 100 000 | 2026-10-18 16:48:23 | running |
+| `p3_fop_nopair_state_seed0` | thesis-vm, CPUs 8–15（`taskset -cp` 已核对 / checked） | `b96d7d5`（2026-10-18 16:46 UTC 推送 / pushed） | 100 000 | 2026-10-18 16:48:23 | **stopped** 17:09:46 UTC at step ~2 500 (Shuyan); only the step-0 validation (20/20, 7.314 s, bitwise = phase 3); moved to `stopped_2026-10-18_phase3np_paused/`; manifest stays `running` |
+| `p3_fop_nopair_global_seed0` | thesis-vm, CPUs 8–15（`taskset -cp` 已核对 / checked） | `b96d7d5`（2026-10-18 16:46 UTC 推送 / pushed） | 100 000 | 2026-10-18 16:48:23 | **stopped** 17:09:46 UTC at step ~2 500 (Shuyan); only the step-0 validation (20/20, 7.314 s, bitwise = phase 3); moved to `stopped_2026-10-18_phase3np_paused/`; manifest stays `running` |
 
 **中文。** §9 结束后（16:45:58 UTC 没有活动的 §9 任务，32 个 manifest 都是 finished）才推代码；推送完成后 VM 在 16:46:06 被§9 的会话收尾时关掉（它已先取回 §9 结果），所以第一次启动失败，16:48 重新开机后启动。两个运行同时跑，CPU 0–7 留给其他实验。
 
 **English.** The code was pushed only after section 9 had ended (no active section-9 units at 16:45:58 UTC, all 32 manifests finished); right after the push the section-9 session stopped the VM at 16:46:06 (its results already pulled), so the first launch failed; the VM was started again and both runs launched at 16:48. CPUs 0–7 are left for other experiments.
+
+**停止 Stopped (2026-10-18 17:09:46 UTC).** Shuyan：先暂停，扫描 q_c 和 μ，再决定新的 SAC-FOP 学什么。正式运行不续跑，所以两个运行在第 ~2 500 步停止（只做过第 0 步验证），在虚拟机上挪到 `output/formal/mpcc_track_bound/stopped_2026-10-18_phase3np_paused/`，已取回到 `gce_results/thesis-vm/formal/mpcc_track_bound/stopped_2026-10-18_phase3np_paused/`（22 个文件，与虚拟机一致），不用于任何结论。以后要跑就用 `launch.sh train3np` 从头开始。/ Shuyan: pause, scan q_c and μ first, then decide what the new SAC-FOP learns. Formal runs are never resumed, so both were stopped at step ~2 500 (step-0 validation only), moved aside on the VM and pulled (22 files, same as the VM); not used for any conclusion. A later run starts from scratch with `launch.sh train3np`.
 
 ### 10.3 以前不带成对损失的 SAC-FOP / Earlier SAC-FOP runs without the pair loss (for comparison)
 
@@ -1311,4 +1313,5 @@ written before any step）。
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
+| 2026-10-18 | 两个运行在第 ~2 500 步停止并挪开 / both runs stopped at step ~2 500 and moved aside | Shuyan：先扫描 q_c 和 μ / scan q_c and μ first |
 | 2026-10-18 | 协议写成（任何步之前）；`train3.py` 加 `--pair-weight`（默认 10，阶段 3 不变），`launch.sh` 加 `train3np` / protocol written before any step; `--pair-weight` added (default 10 keeps phase 3), `train3np` launcher | Shuyan |
