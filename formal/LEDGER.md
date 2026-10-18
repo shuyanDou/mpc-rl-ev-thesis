@@ -18,6 +18,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
 | 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
+| 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 运行中 / running | — |
 
 ---
 
@@ -1093,3 +1094,45 @@ the cost. Failed solves (all taken by the fallback): μ 0 26 in 23 laps, μ 0.10
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）；扫描参数由 q_c 改为 q_l（正式圈之前）/ protocol written before any formal lap; swept weight changed from q_c to q_l before any formal lap | Shuyan |
 | 2026-10-18 | 运行完成并汇总；虚拟机已停 / runs finished and aggregated; VM stopped | 结果 / result |
+
+---
+
+## 8. MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep at μ 0 and 0.10 (`formal/mpcc_contour_weight/`)
+
+**目的。** Shuyan 2026-10-18（看了 §7 之后）：在 μ = 0 和 μ = 0.1 下扫描阶段代价里 n² 的系数 q_c（[1, 30]，步长 0.2，每圈一个常数，
+终端 n_N² 系数始终 2·q_c），之后讨论要不要同时学习 q_c 和 μ。只用原定起点 s = −2 m，用虚拟机。
+
+**Purpose.** Shuyan 2026-10-18 (after §7): sweep the weight q_c of n² in the stage cost ([1, 30], step 0.2, one constant per lap,
+terminal weight of n_N² always 2·q_c) at μ = 0 and μ = 0.1, then discuss whether to learn q_c and μ together. Original start only,
+on the VM.
+
+**协议 Protocol.** `formal/mpcc_contour_weight/PROTOCOL.md`。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 平台 Platform | 同 §7（`z100_smooth_b0p10`；回退不变）/ as §7 (`z100_smooth_b0p10`, fallback unchanged) |
+| 阶段代价 Stage cost | q_c n² + 1 (s−θ)² + 0.005 dD² + 0.025 dδ² − μ v_θ（每阶段 × dt 0.1 / × dt per stage） |
+| 终端代价 Terminal cost | 2 q_c n_N² + 2 (s_N−θ_N)² |
+| q_c 网格 grid | 1.0, 1.2, …, 30.0（146 个，含平台值 10）；float32 传入 / passed as float32 |
+| μ | 0、0.10（编译进求解器 / compiled in） |
+| 起点 Start | seed 0（s = −2 m，n = α = 0，静止）；每点一圈 / one lap per point |
+| 圈数 Laps | 292 扫描 + 4 对账 / 292 sweep + 4 reconcile |
+
+### 8.1 开跑前检查 / Pre-launch checks (2026-10-18, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| `sweep --stage reconcile`（ALLOW_DIRTY，临时输出 / scratch） | q_c = 10 与平台 μ-only 控制器逐位相同：μ 0 11.926872485 s，μ 0.10 7.311657446 s / bitwise identical |
+| 运行器 / runner（μ 0.10，2 圈 / 2 laps） | q_c 1.0：6.302 s，界内，最大 \|n\| 0.116 m；q_c 15.6：7.530 s，0.051 m / inside |
+
+### 8.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `reconcile` + `sweep_mu*` | 对账 4 圈 + 2 μ × 146 q_c = 292 圈，代码 `27cfbcb` / reconcile 4 laps + 292 sweep laps, code `27cfbcb` | thesis-vm（15 个单线程任务 / 15 single-threaded jobs） | 1 + 2 × 7 | tbd | running |
+
+### 8.3 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-18 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan |
