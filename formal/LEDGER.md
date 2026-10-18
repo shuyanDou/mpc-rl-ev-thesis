@@ -20,6 +20,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 运行中 / running | — |
+| 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 运行中 / running | — |
 
 ---
 
@@ -1215,3 +1216,60 @@ to learn. The μ-only controller is no longer a reference.
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）；步骤 2 用整张网格而不是从单起点圈出的区域 / protocol written before any formal lap; step 2 drives the whole grid, not a region read off one start | 单起点有台阶；安全边界两侧都需要数据 / one start has steps; the boundary needs both sides |
+
+---
+
+## 10. MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss on the track-bound platform (`formal/mpcc_track_bound/`, phase 3np)
+
+**目的。** Shuyan 2026-10-18：论文里不再使用成对监督，只讨论 SAC-FOP 为什么没有稳定的优化效果、SAC-ZOP 为什么有。阶段 3
+的 6 个 SAC-FOP 运行都带成对损失（权重 10），而阶段 3 的 150 个留出对里 115 个说"μ 高一点回报更高"
+（`pairs3_gate/gate.json`），所以 μ 爬进筛子可能是成对损失推的。这里在同一平台上去掉成对损失重跑：两种 actor 各一个 seed，
+10 万步，先看结果。
+
+**Purpose.** Shuyan 2026-10-18: the thesis drops pair supervision and discusses only why SAC-FOP gives no stable improvement
+and SAC-ZOP does. All six phase-3 SAC-FOP runs trained with the pair loss (weight 10), and 115 of the 150 phase-3 hold-out
+pairs say a higher μ gives the higher return (`pairs3_gate/gate.json`), so the climb into the sieve may have been pushed by
+the pair loss. This reruns SAC-FOP on the same platform without it: both actors, one seed each, 100 000 steps, results
+first.
+
+**协议 Protocol.** `formal/mpcc_track_bound/PROTOCOL.md` → "Phase 3np"（含预先写下的三种预测 / with the three predictions
+written before any step）。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 代码 Code | `train3.py --algo fop --pair-weight 0 --steps 100000`；`launch.sh train3np` |
+| 与阶段 3 SAC-FOP 的唯一区别 Only differences from phase-3 SAC-FOP | 成对损失权重 0（训练对仍加载但不采样，留出对每次验证照常打分，只作测量）；10 万步（原 5 万）；只跑 seed 0 / pair-loss weight 0 (training pairs loaded but never sampled; hold-out pairs still scored at every validation, as a measurement only); 100 000 steps (was 50 000); seed 0 only |
+| 平台 Platform | `tune2_revised`：MPC 边界 0.10、松弛权重 100、tau_min 1e-3、q_c 10、q_l 1、SQP 上限 200 / MPC bound 0.10, slack weight 100, tau_min 1e-3, q_c 10, q_l 1, SQP limit 200 |
+| μ | box [0.08, 0.40]，初值 0.10 / initial 0.10 |
+| 训练 Training | 自动 α（初值 0.05，z 坐标目标熵 −2），lr_q 3e-4，lr_pi 1e-4（state）/ 1e-3（global），lr_α 3e-4，γ 0.995，τ 0.02，batch 64，buffer 40 000；出界 −600 并结束；fallback 不结束 / automatic α (0.05, target −2 in z), learning rates and schedule as phase 3; exit −600 and episode ends; fallback does not end it |
+| 起点 Starts | 阶段 3 的训练和验证起点（n 和 α 都有抖动），不是 §9 只扰动 n 的起点 / phase-3 training and validation starts (n and α jitter), not §9's n-only starts |
+| 验证 Validation | 第 0 步起每 5 000 步，20 个验证起点 7000–7019，`track_012` 和 `pass_012` / every 5 000 steps from step 0 |
+| 运行 Runs | `p3_fop_nopair_state_seed0`、`p3_fop_nopair_global_seed0` |
+| 机器 Machine | thesis-vm，两个同时跑，每个 4 个批量求解线程，都用 `taskset -c 8-15` 绑在 CPU 8–15（最多占 8 核，另外 8 核留给 Shuyan 的其他实验）/ both at once, 4 batch threads each, pinned to CPUs 8–15 (at most 8 cores) |
+| 预计 Expected | 约 14 h（阶段 3 SAC-FOP 0.51 s/步），与其他任务共用 CPU 时更久 / about 14 h, longer while sharing CPUs |
+
+### 10.1 开跑前检查 / Pre-launch checks (2026-10-18, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| 冒烟 smoke（两种 actor 各 760 步，`ALLOW_DIRTY`，草稿目录，3 个批量线程）/ smoke, both actors, 760 steps | 完成 / finished。第 0 步验证 20/20 `track_012`、7.314 s，20 圈的每个字段与 `p3_fop_{state,global}_seed0` 的第 0 步逐位相同（只有墙钟不同）/ step-0 validation 20/20, 7.314 s, every lap field bitwise equal to the phase-3 SAC-FOP step 0 (wall time aside)；未训练 critic 的留出准确率 0.404 对 VM 上的 0.409（一个对的符号不同，Intel 对 AMD 的浮点差）/ untrained-critic hold-out 0.404 vs 0.409 on the VM (one pair, Intel vs AMD floats)；`loss_log.csv` 里 `pair_loss` 为 nan、`pair_loss_weight` 0 / no pair loss computed；140 次 critic 更新、7 次 actor 更新（从第 700 步起）/ 140 critic and 7 actor updates；第 760 步 μ 0.1003 / 0.1002，20/20、7.315 s，留出准确率 0.255 / 0.260；笔记本 1.15 s/步 / laptop 1.15 s per step |
+
+### 10.2 运行 / Runs
+
+| 运行 Run | 机器 Machine | 代码 Code | 步数 Steps | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `p3_fop_nopair_state_seed0` | thesis-vm, CPUs 8–15 | tbd | 100 000 | tbd | tbd |
+| `p3_fop_nopair_global_seed0` | thesis-vm, CPUs 8–15 | tbd | 100 000 | tbd | tbd |
+
+### 10.3 以前不带成对损失的 SAC-FOP / Earlier SAC-FOP runs without the pair loss (for comparison)
+
+| 运行 Runs | 平台 Platform | 结果 Result |
+|---|---|---|
+| §3 `state_fixed_alpha_no_pair_seed{0,1}` | 旧平台：MPC 软边界 0.12、训练线 0.17 m、box [0.08, 0.14]、初值 0.10、α 固定 0.0025、10 万步 / old platform, MPC soft bound 0.12, 0.17 m training line, box [0.08, 0.14], α fixed 0.0025 | μ 1 万步内压到下沿（0.081–0.085），后期回到 0.090–0.092；5 个验证起点圈时 7.32–7.52 s（第 0 步 7.33）；留出对平衡符号准确率 0.14–0.52，绝大多数 < 0.5 / μ to the floor within 10 000 steps, later 0.090–0.092; laps 7.32–7.52 s (step 0 7.33); hold-out balanced sign accuracy 0.14–0.52, mostly below 0.5 |
+| §5 E5b `e5b_seed{0,1}` | 旧平台，0.12 m 规则，骨架 + 网络修正 actor，box [0.105, 0.145] ± 0.01，初值 0.125，自动 α / old platform, 0.12 m rule, backbone + residual actor | μ 从 0.125 降到 0.102–0.106；挑中的检查点都是第 0 步；最后检查点测试 35/60、25/60；留出对准确率从约 0.5 降到 0.18–0.29 / μ 0.125 → 0.102–0.106; selected = step 0; last checkpoint 35/60 and 25/60 on test; sign accuracy fell from about 0.5 to 0.18–0.29 |
+
+### 10.4 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-18 | 协议写成（任何步之前）；`train3.py` 加 `--pair-weight`（默认 10，阶段 3 不变），`launch.sh` 加 `train3np` / protocol written before any step; `--pair-weight` added (default 10 keeps phase 3), `train3np` launcher | Shuyan |

@@ -10,6 +10,7 @@
 #   bash formal/mpcc_track_bound/launch.sh hand_test       # after `prize --stage select_hand`
 #   bash formal/mpcc_track_bound/launch.sh train3z         # phase 3z: SAC-ZOP x 2 actors x 3 seeds, entropy in z
 #   bash formal/mpcc_track_bound/launch.sh eval3z          # phase 3z test laps, after `eval3 --set p3z --stage plan`
+#   bash formal/mpcc_track_bound/launch.sh train3np        # SAC-FOP without pair loss x 2 actors, seed 0, 100k, CPUs 8-15
 #
 # Every job is single-threaded (one batch-solver thread, OMP_NUM_THREADS=1).
 set -euo pipefail
@@ -91,6 +92,16 @@ case $phase in
                     --algo zop --actor "$actor" --seed "$seed" --threads 1 --entropy-coord z
                 sleep 2
             done
+        done
+        ;;
+    train3np)   # Shuyan 2026-10-18: SAC-FOP without the pair loss, both actors, seed 0, 100 000 steps;
+                # 4 batch-solver threads each, both pinned to CPUs ${CPUS:-8-15} so that the two runs
+                # never use more than 8 of thesis-vm's 16 cores
+        for actor in state global; do
+            bash "$L" "$E" "p3_fop_nopair_${actor}_seed0" 8G -- taskset -c "${CPUS:-8-15}" \
+                python -m formal.mpcc_track_bound.train3 --algo fop --actor "$actor" --seed 0 \
+                --threads 4 --pair-weight 0 --steps 100000
+            sleep 2
         done
         ;;
     eval3z)     # after `eval3 --set p3z --stage plan`

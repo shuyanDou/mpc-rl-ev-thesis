@@ -2,6 +2,8 @@
 
     python -m formal.mpcc_track_bound.train3 --algo zop --actor state --seed 0
     python -m formal.mpcc_track_bound.train3 --algo fop --actor global --seed 3 --threads 4
+    python -m formal.mpcc_track_bound.train3 --algo fop --actor state --seed 0 --threads 4 \
+        --pair-weight 0 --steps 100000
 
 Platform: phase 1's selection (MPC bound 0.10, slack weight 100, tau_min 1e-3). mu box
 [0.08, 0.40], initial deterministic mu 0.10 everywhere (7.3 s laps). Training semantics: a
@@ -31,6 +33,12 @@ in mu itself; for the box [0.08, 0.40] the normalised maximum is 2 ln 0.32 = -2.
 temperature can only grow. ``--entropy-coord z`` gives SAC-ZOP the SAC-FOP coordinate (alpha loss,
 actor loss and the critic's soft target); the phase-3 SAC-ZOP runs (``p3_zop_*``) used
 ``physical`` and are kept unchanged, the corrected runs are named ``p3z_zop_*``.
+
+SAC-FOP without pair supervision (Shuyan 2026-10-18). ``--pair-weight 0`` switches the pair loss
+off and changes nothing else: the training pairs are still loaded but never sampled (exp12's
+trainer samples them only for a positive weight, as in formal/mpcc_nominal_training's
+``state_fixed_alpha_no_pair``), and the hold-out pairs are still scored at every validation, as
+a measurement of the critic's mu direction only. Such runs are named ``p3_fop_nopair_*``.
 """
 
 from __future__ import annotations
@@ -89,9 +97,12 @@ BUFFER = 40_000
 ENTROPY_COORDS = ("physical", "z")
 
 
-def run_name(algo: str, actor: str, seed: int, entropy_coord: str = "physical") -> str:
+def run_name(algo: str, actor: str, seed: int, entropy_coord: str = "physical",
+             pair_weight: float = PAIR_WEIGHT) -> str:
     if algo == "zop" and entropy_coord == "z":
         return f"p3z_{algo}_{actor}_seed{seed}"
+    if algo == "fop" and pair_weight == 0:
+        return f"p3_{algo}_nopair_{actor}_seed{seed}"
     return f"p3_{algo}_{actor}_seed{seed}"
 
 
@@ -315,18 +326,25 @@ def main() -> None:
     parser.add_argument("--run-name", default=None)
     parser.add_argument("--entropy-coord", choices=ENTROPY_COORDS, default=None,
                         help="SAC-ZOP only; default physical (phase 3). SAC-FOP always uses z")
+    parser.add_argument("--pair-weight", type=float, default=PAIR_WEIGHT,
+                        help="SAC-FOP only: weight of the pair loss (phase 3: 10; 0 = no pair supervision)")
     args = parser.parse_args()
+    if args.algo == "zop" and args.pair_weight != PAIR_WEIGHT:
+        raise SystemExit("--pair-weight applies to SAC-FOP only (SAC-ZOP has no pair loss)")
+    if args.pair_weight < 0:
+        raise SystemExit("--pair-weight must be >= 0")
     if args.algo == "fop" and args.entropy_coord == "physical":
         raise SystemExit("SAC-FOP measures the entropy in z (exp12's trainer); --entropy-coord physical is not available")
     coord = "z" if args.algo == "fop" else (args.entropy_coord or "physical")
-    out = run_dir(B.EXPERIMENT, args.run_name or run_name(args.algo, args.actor, args.seed, coord))
+    out = run_dir(B.EXPERIMENT, args.run_name or run_name(args.algo, args.actor, args.seed, coord,
+                                                          args.pair_weight))
     if out.exists():
         raise SystemExit(f"{out} already exists; formal runs are never resumed or overwritten")
 
     kwargs = pairs3.platform_kwargs(threads=args.threads, mu_bounds=MU_BOX, mu_default=MU_START)
     if args.algo == "fop":
         cfg = build_trainer_cfg(args.seed, args.steps, args.val_freq,
-                                dict(actor=args.actor, alpha="auto", pair_weight=PAIR_WEIGHT))
+                                dict(actor=args.actor, alpha="auto", pair_weight=args.pair_weight))
         cfg.lr_q, cfg.lr_pi, cfg.lr_alpha = LR_Q, LR_PI[args.actor], LR_ALPHA
         cfg.init_alpha, cfg.target_entropy = INIT_ALPHA, TARGET_ENTROPY
         cfg.gamma, cfg.tau, cfg.batch_size, cfg.buffer_size = GAMMA, TAU, BATCH, BUFFER
@@ -334,6 +352,7 @@ def main() -> None:
         cfg = zop_cfg(args.seed, args.steps, args.val_freq, args.actor)
     record = manifest.start(out, B.EXPERIMENT, dict(phase=3, algo=args.algo, actor=args.actor,
                                                     entropy_coordinate=coord,
+                                                    pair_weight=args.pair_weight if args.algo == "fop" else None,
                                                     trainer=asdict(cfg), controller=kwargs), seed=args.seed)
     status, trainer, t0 = "failed", None, time.monotonic()
     try:
@@ -370,15 +389,15 @@ def main() -> None:
             d = pairs3.data_dir()
             train_pairs = PairDataset(d / "train.jsonl", dev, dt, seed=args.seed + 73, obs_dims=M.OBS_ENV)
             hold_pairs = PairDataset(d / "holdout.jsonl", dev, dt, seed=args.seed + 79, obs_dims=M.OBS_ENV)
-            trainer.pair_buffer = train_pairs
-            trainer.pair_weight = PAIR_WEIGHT
+            trainer.pair_buffer = train_pairs        # sampled only when the weight is positive
+            trainer.pair_weight = args.pair_weight
             trainer.pair_batch_size = PAIR_BATCH
             trainer.pair_loss_mode = "slope"
             trainer.pair_target_scale = train_pairs.robust_target_scale("slope")
             trainer.pair_holdouts = {"p3": hold_pairs}
             trainer.cliff_pair_buffer = None
             trainer.cliff_pair_weight = 0.0
-            pair_info = dict(weight=PAIR_WEIGHT, batch=PAIR_BATCH, target_scale=trainer.pair_target_scale,
+            pair_info = dict(weight=args.pair_weight, batch=PAIR_BATCH, target_scale=trainer.pair_target_scale,
                              files={k: dict(path=str(d / f"{k}.jsonl"), sha256=sha256_file(d / f"{k}.jsonl"))
                                     for k in ("train", "holdout")},
                              records=dict(train=len(train_pairs), holdout=len(hold_pairs)))

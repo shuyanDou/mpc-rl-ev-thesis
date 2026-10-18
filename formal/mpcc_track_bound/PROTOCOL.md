@@ -288,6 +288,45 @@ regularisation the protocol meant them to share, and the physical coordinate als
 - Machine: thesis-vm, the six runs at once (one core each), then the test evaluation in 16
   shards; the VM is stopped afterwards.
 
+## Phase 3np: SAC-FOP without the pair loss (`train3.py --pair-weight 0`; Shuyan 2026-10-18)
+
+Written after phases 3 and 3z and before any phase-3np step. Question: all six phase-3 SAC-FOP
+runs trained with the pair loss (weight 10), and 115 of the 150 hold-out pairs say a higher mu
+gives the higher return (`pairs3_gate/gate.json`), so the pair loss itself may have pushed mu up
+into the sieve. What does SAC-FOP do on the chosen platform without it?
+
+- Change: pair weight 0. The training pairs are still loaded but never sampled (exp12's trainer
+  samples them only for a positive weight), so the critic loss is the TD loss alone; the
+  hold-out pairs are still scored at every validation, as a measurement of the critic's mu
+  direction only. 100 000 steps instead of 50 000 (Shuyan); validation and checkpoints every
+  5 000 steps (21 validations). Seed 0 only, both actors (Shuyan: one seed each, look first).
+- Everything else is phase-3 SAC-FOP unchanged: the platform of `tune2_revised` (MPC bound 0.10,
+  slack weight 100, tau_min 1e-3, q_c 10, q_l 1), box [0.08, 0.40], initial mu 0.10, automatic
+  alpha from 0.05 with target -2 in z, learning rates, update schedule, the training rule
+  (`track_012` semantics, -600 on an exit), the phase-3 training and validation starts (n and
+  alpha jitter as in phases 1-3; not the n-only starts of `mpcc_mu_qc_map`), 4 batch-solver
+  threads. Runs: `p3_fop_nopair_{state,global}_seed0`.
+- Checks: step-0 validation identical to the phase-3 SAC-FOP step 0 (constant 0.10, 20/20,
+  7.314 s); no pair-loss value in `loss_log.csv`; actor updates from step 700.
+- Read-outs (per checkpoint): `track_012` passes of 20, mean lap, lap-mean mu, exits; training
+  exits; alpha; hold-out balanced sign accuracy. Compared with `p3_fop_{state,global}_seed0`
+  (with the pair loss) and `p3z_zop_{state,global}_seed0` over their 50 000 steps, and on their own
+  to 100 000. The phase-3 success conditions are reported per run on two horizons: as in
+  phase 3 ((a) the 50 000 checkpoint 20/20 and >= 0.6 s faster than step 0, (b) 20/20 at every
+  checkpoint 30 000-50 000) and stretched to 100 000 ((a) at 100 000, (b) 60 000-100 000).
+- Predictions (written now). P1, from the two earlier no-pair SAC-FOP sets
+  (`mpcc_nominal_training` `state_fixed_alpha_no_pair`, `mpcc_margin_schedule` E5b: mu fell to
+  the bottom of its box, hold-out sign accuracy mostly below 0.5): mu falls below 0.10 towards
+  0.08, laps get slower than step 0, sign accuracy stays below 0.5. P2: mu still climbs into the
+  sieve (above 0.225) as with the pair loss. P3: mu climbs and settles below 0.225 with 20/20.
+  Reading: P1, plain SAC-FOP does not improve and its critic points the wrong way; P2, the climb
+  in phase 3 is SAC-FOP's own and not caused by the pair loss; P3, the pair loss caused the
+  phase-3 instability.
+- Test laps are not part of this step (Shuyan looks at the training results first).
+- Machine: thesis-vm, both runs at once, each pinned with `taskset -c 8-15` so that the two use
+  at most 8 of the 16 cores (Shuyan: the other 8 are for other experiments). Expected wall time
+  about 14 h each (phase-3 SAC-FOP took 0.51 s per step), longer while other jobs share the cores.
+
 ## Compute and machines
 
 All formal laps on `thesis-vm` (t2d-standard-16), one thread per job; the laptop for smoke
@@ -309,3 +348,4 @@ laps of the selected pair.
 | 2026-10-12 | Phase 2b added after the phase-2 results (grid did not reach the selected constant 0.35) | Shuyan |
 | 2026-10-12 | Phase 3 written before any phase-3 lap: box [0.08, 0.40], SAC-FOP and SAC-ZOP, two actors, 3 seeds (Shuyan), exit penalty unchanged; state-actor lr 1e-4 after the smoke test | Shuyan / Claude |
 | 2026-10-13 | Phase 3z: SAC-ZOP rerun with the entropy in z (its target -2 was unreachable in mu); phase-3 SAC-ZOP runs superseded, kept on disk | Shuyan (check and code by Claude) |
+| 2026-10-18 | Phase 3np written before any phase-3np step: SAC-FOP with pair weight 0, both actors, seed 0, 100 000 steps, 8 cores | Shuyan (code by Claude) |
