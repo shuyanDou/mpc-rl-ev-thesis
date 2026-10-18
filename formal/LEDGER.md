@@ -17,7 +17,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
-| 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 运行中 / running | — |
+| 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
 
 ---
 
@@ -1051,10 +1051,45 @@ as written, plus four reference μ of the platform.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `reconcile` + `sweep_mu*` | 对账 10 圈 + 5 μ × 52 q_l = 260 圈，代码 `6c1a033` / reconcile 10 laps + 260 sweep laps, code `6c1a033` | thesis-vm（16 个单线程任务 / 16 single-threaded jobs） | 1 + 5 × 3 | tbd | running |
+| `reconcile` + `sweep_mu*` | 对账 10 圈 + 5 μ × 52 q_l = 260 圈，代码 `6c1a033`（推送时 HEAD `3a63e96`，只多了 LEDGER）/ reconcile 10 laps + 260 sweep laps, code `6c1a033` (pushed HEAD `3a63e96`, LEDGER only on top) | thesis-vm（16 个单线程任务 / 16 single-threaded jobs） | 1 + 5 × 3 | 2026-10-18 15:26 | finished 15:29 (16/16; 54-150 s per job, 3.2-8.4 s per lap); pulled; aggregated on the laptop; thesis-vm stopped 15:30 |
 
-### 7.3 改动记录 / Change log
+### 7.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 每圈记录 / lap records | VM `~/thesis/output/formal/mpcc_lag_weight/<run>/laps.jsonl`; pulled `gce_results/thesis-vm/formal/mpcc_lag_weight/` |
+| 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_lag_weight/summary/{summary.json, table.csv, fig_ql_sweep.png}` |
+| 重新汇总 / re-analysis | `python -m formal.mpcc_lag_weight.sweep --stage aggregate --root gce_results/thesis-vm/formal/mpcc_lag_weight` |
+
+### 7.4 主要结果 / Headline results (start seed 0, one lap per point)
+
+| μ | 界内 Inside 0.12 m | q_l = 1 圈速 lap | 界内圈速范围 Inside-lap range | 最快界内 q_l Fastest inside | 最大 \|n\| |
+|---|---|---|---|---|---|
+| 0 | 52/52 | 11.927 s | 11.810-11.929 s | 3.5 (11.810 s) | 0.022-0.028 m |
+| 0.10 | 52/52 | 7.312 s | 7.312-7.343 s | 0.9 (7.3116 s) | 0.071 m |
+| 0.20 | 52/52 | 6.577 s | 6.544-6.608 s | 0.3 (6.544 s) | 0.083-0.090 m |
+| 0.241 | 52/52 | 5.984 s | 5.982-6.213 s | 0.1 (5.982 s) | 0.095-0.099 m |
+| 0.35 | 22/52 | 5.217 s | 5.208-5.218 s | 7.9 (5.208 s) | 0.112-0.153 m |
+
+**中文。** 对账：5 个 μ 下 q_l = 1 与平台 μ-only 控制器逐位相同。q_l 在 0.1-10（100 倍）内对圈速没有系统性影响：每个 μ 下 2 s 规划前进
+距离只变 0.5-2.5 %；q_l 只决定 θ 领先 s 多远，规划中最大滞后 |s−θ| = μ/(4 q_l)（实测 4 q_l·滞后/μ 中位数 1.00-1.03）。原因：最后一个
+v_θ 只影响 θ_N，进度奖励 μ·dt 与终端弹簧 2 q_l (s_N−θ_N)² 的导数 4 q_l (θ_N−s_N)·dt 相平衡，θ 拉车的力等于 μ，与 q_l 无关。剩下的圈速差异
+是离散的跳变（同一种“模式切换”，如 μ 0.241 时 q_l 1.1-1.9 慢 0.20-0.23 s），不是平滑趋势；μ 0.35 时出界与否随 q_l 像筛子一样翻转，在界内的
+连续区间只有 [0.9, 1.5]。μ = 0（Shuyan 写的代价本身）时车速约 0.73 m/s，来自初始猜测和热启动，不由代价决定。求解失败：μ 0 23 圈共 26 次，μ 0.10
+13 次，μ 0.20 3 次，μ 0.241 0 次，μ 0.35 8 次，都由回退接管。
+
+**English.** Reconcile: q_l = 1 equals the platform's μ-only controller bitwise at all five μ. Over q_l 0.1-10 (a factor of 100)
+the lap shows no systematic dependence on q_l: the planned 2 s progress changes by 0.5-2.5 % per μ; q_l only sets how far θ runs
+ahead of s, with the largest planned lag |s−θ| = μ/(4 q_l) (measured 4 q_l·lag/μ median 1.00-1.03). Reason: the last v_θ only
+moves θ_N, so the progress reward μ·dt balances the terminal spring's derivative 4 q_l (θ_N−s_N)·dt; the pull of θ on the car
+equals μ whatever q_l is. The remaining lap differences are discrete jumps (mode switches, e.g. q_l 1.1-1.9 at μ 0.241 is
+0.20-0.23 s slower), not a trend; at μ 0.35 the exit flips with q_l like the μ sieve, the inside run around q_l = 1 being
+[0.9, 1.5]. At μ = 0 (Shuyan's cost as written) the speed (~0.73 m/s) comes from the initial guess and the warm start, not from
+the cost. Failed solves (all taken by the fallback): μ 0 26 in 23 laps, μ 0.10 13, μ 0.20 3, μ 0.241 0, μ 0.35 8.
+
+### 7.5 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）；扫描参数由 q_c 改为 q_l（正式圈之前）/ protocol written before any formal lap; swept weight changed from q_c to q_l before any formal lap | Shuyan |
+| 2026-10-18 | 运行完成并汇总；虚拟机已停 / runs finished and aggregated; VM stopped | 结果 / result |
