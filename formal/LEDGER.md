@@ -19,7 +19,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
 | 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
-| 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 运行中 / running | — |
+| 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | — |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 运行中 / running | — |
 
 ---
@@ -1209,13 +1209,48 @@ to learn. The μ-only controller is no longer a reference.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `seed0_*` → `val_*` | `chain.sh`（unit `exp-muqc-chain`）：先 16 片 seed0（416 圈），再 16 片 val（8320 圈）| thesis-vm | 16 + 16 | tbd | running |
+| `seed0_*` → `val_*` | `chain.sh`（unit `exp-muqc-chain`）：先 16 片 seed0（416 圈），再 16 片 val（8320 圈）；代码 `851f5e2`（推送时 HEAD `87aebda`，只多了 LEDGER）/ code `851f5e2` (pushed HEAD `87aebda`, LEDGER only on top) | thesis-vm | 16 + 16 | 2026-10-18 16:08 | seed0 finished ~16:12, val finished 16:42 (each val shard 520 laps, 1767-1982 s); pulled; thesis-vm stopped 16:46 by this session (session thesis-27 restarted it for §10; see 9.5) |
 
-### 9.3 改动记录 / Change log
+### 9.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 每圈记录 / lap records | VM `~/thesis/output/formal/mpcc_mu_qc_map/{seed0,val}_shard*/laps.jsonl`; pulled `gce_results/thesis-vm/formal/mpcc_mu_qc_map/` |
+| 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_mu_qc_map/summary/{summary.json, pairs.csv, fig_mu_qc_map.png}`（只有 seed0 的中间汇总 / seed0-only interim: `summary_seed0/`）|
+| 重新汇总 / re-analysis | `python -m formal.mpcc_mu_qc_map.map --stage aggregate --root gce_results/thesis-vm/formal/mpcc_mu_qc_map` |
+
+### 9.4 主要结果 / Headline results
+
+**中文。** 对账：4 个组合在 s = −2 上的圈速与 §7、§8 逐位相同。seed0：416 组中 291 组在界内。验证（20 个只扰动 n 的起点）：270 组 20/20，
+其中 242 组构成从 μ 0.10 起的连续安全区域，28 组是上方“筛子”区里的孤岛。连续安全上限：q_c 1-1.6 为 μ 0.20，q_c 2-8 为 0.22-0.23，
+q_c 10-12.6 为 0.26，15.8-20 为 0.28，25 为 0.30，30 为 0.31。连续区域内圈速基本单调（μ 加 0.01 变慢 > 20 ms 的相邻对 11/226，q_c 升一格
+变快 > 20 ms 的 15/219；同一组合 20 个起点间标准差中位数 16 ms），但不是二次曲面（R² 0.956，残差 RMS 113 ms）。主方向分析：λ2/λ1 = 0.054，
+圈速主要取决于一个组合 μ − 0.068 ln q_c（单一组合解释 R² 0.938）；等圈速线的局部斜率 dμ/d ln q_c 随 q_c 变化（q_c < 2：0.035，2-8：0.056，
+> 8：0.098），安全上限的平均斜率 0.031，比等圈速线平，所以沿安全边界圈速变化很大（q_c 30 处 6.61 s → q_c 2 处 5.57 s）。连续区域内最快：
+(μ 0.22, q_c 2.0) 5.571 s（5.540-5.585），最大 \|n\| 0.117 m；其正上方 (0.23, 2.0) 0/20，最优点在悬崖边。按协议规则（通过数优先、再比平均圈速）
+全网格最快为孤岛 (0.32, 3.98) 5.155 s（20/20），μ ± 0.01 的邻格有 0/20；孤岛集中在 μ 0.30-0.33、q_c 3-8（μ 0.31 一行 q_c 3.16-7.94 连续 5 格
+20/20）。验证集 2480 圈出界全部在 s ≈ 7.8（弯 D 入口）。横向加速度（软约束，只报告）：(0.10, 10) 最大 3.9 m/s²、0 步超 4；(0.22, 2.0) 6.8 m/s²、
+每圈 27/73 步超 4；孤岛 (0.32, 3.98) 9.0 m/s²、35/68 步；界内圈中 2577/5840 圈最大 \|a_lat\| > 4.5 m/s²。
+
+**English.** Reconcile: four seed-0 laps equal §7/§8 bitwise. Seed 0: 291/416 inside. Validation (20 n-only starts): 270 pairs 20/20,
+of which 242 form the contiguous safe region from μ 0.10 and 28 are islands in the sieve above it. Contiguous ceiling: μ 0.20 for q_c
+1-1.6, 0.22-0.23 for 2-8, 0.26 for 10-12.6, 0.28 for 15.8-20, 0.30 at 25, 0.31 at 30. Inside it the lap is nearly monotone (raising μ by
+0.01 slower by > 20 ms in 11/226 neighbour pairs, raising q_c one step faster by > 20 ms in 15/219; median start-to-start std 16 ms) but
+not quadratic (R² 0.956, residual RMS 113 ms). Active subspace λ2/λ1 = 0.054: the lap depends mainly on μ − 0.068 ln q_c (R² 0.938 for
+one combination); the local iso-lap slope dμ/d ln q_c varies (0.035 below q_c 2, 0.056 for 2-8, 0.098 above 8) and the ceiling is flatter
+(0.031 on average), so the lap changes strongly along the safe boundary (6.61 s at q_c 30 to 5.57 s at q_c 2). Fastest contiguous pair:
+(0.22, 2.0) 5.571 s (5.540-5.585), max \|n\| 0.117 m, with (0.23, 2.0) at 0/20 directly above. By the protocol rule the fastest pair is
+the island (0.32, 3.98) 5.155 s (20/20) whose μ ± 0.01 neighbours include 0/20; the islands cluster at μ 0.30-0.33, q_c 3-8 (row μ 0.31 is
+20/20 for five consecutive q_c 3.16-7.94). All 2480 validation exits at s ≈ 7.8 (corner D entry). Lateral acceleration (soft, report
+only): (0.10, 10) max 3.9 m/s², none over 4; (0.22, 2.0) 6.8 m/s², 27 of 73 steps over 4 per lap; island (0.32, 3.98) 9.0 m/s², 35 of 68;
+2577 of 5840 inside laps exceed 4.5 m/s².
+
+### 9.5 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）；步骤 2 用整张网格而不是从单起点圈出的区域 / protocol written before any formal lap; step 2 drives the whole grid, not a region read off one start | 单起点有台阶；安全边界两侧都需要数据 / one start has steps; the boundary needs both sides |
+| 2026-10-18 | 运行完成并汇总；16:46 本会话关机时会话 thesis-27 刚推送 §10 的代码，它随后重新开机（§10 的运行不受影响）/ runs finished and aggregated; this session stopped the VM at 16:46 just after session thesis-27 pushed the §10 code; thesis-27 restarted it (no §10 run affected) | 结果 / result |
 
 ---
 
