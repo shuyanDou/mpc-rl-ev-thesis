@@ -17,6 +17,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
+| 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 运行中 / running | — |
 
 ---
 
@@ -1003,3 +1004,57 @@ actor (32-55 vs 15-21); the per-lap actor is the more stable of the two in both 
 | 2026-10-13 | 阶段 3 完成：SAC-ZOP 每圈一个 mu 按事先标准成功（2/3）；所有 SAC-ZOP 检查点测试 59-60/60、比初值快 0.65-1.36 s；SAC-FOP 不稳定 / phase 3 done: zop_global meets the success rule (2/3); every SAC-ZOP checkpoint 59-60/60 on test and 0.65-1.36 s faster than the start; SAC-FOP unstable | 结果 / result |
 | 2026-10-13 | 阶段 3z：SAC-ZOP 改在 z 坐标里算熵后重跑（2 种 actor x 3 个 seed，其余设置全同阶段 3）。原因：SAC-FOP 的训练器在 z 坐标算熵，归一化上限 2ln2 = 1.386，目标 -2 可达，alpha 0.05 -> 0.010-0.013；阶段 3 的 SAC-ZOP 照 leap-c 原版在 mu 本身算熵，box [0.08, 0.40] 的归一化上限 2ln0.32 = -2.279 < -2，alpha 只能涨，六个运行都从 0.05 单调涨到 0.40-0.50（检查点 *_log_alpha.ckpt）。阶段 3 的 6 个 SAC-ZOP 运行保留在硬盘和本账本里，不再用于论文；代码 `360a1ca` / phase 3z: SAC-ZOP rerun with the entropy in z (2 actors x 3 seeds, everything else as phase 3). SAC-FOP measures it in z (normalised maximum 1.386, target -2 reachable, alpha 0.05 -> 0.010-0.013); phase-3 SAC-ZOP used mu itself (maximum -2.279 < -2), so alpha rose monotonically 0.05 -> 0.40-0.50 in all six runs. The phase-3 SAC-ZOP runs are kept but superseded and not used in the thesis; code `360a1ca` | Shuyan 2026-10-13（发现问题并决定重跑；核对和代码 Claude）|
 | 2026-10-14 | 阶段 3z 完成。eval3 的 p3z 计划写死了阶段 3 的运行前缀（KeyError，测试圈没跑），修复 `6eead49` 后补跑测试；结果：每圈一个 mu 的 SAC-ZOP 2/3 成功，718/720 测试圈在界内，比初值快 0.69-1.03 s / phase 3z done: the p3z test plan used the phase-3 prefix (KeyError, no test lap run), fixed in `6eead49` and rerun; zop_global 2/3 SUCCESS, 718/720 test laps inside, +0.69 to +1.03 s over the start | 结果 / result |
+
+---
+
+## 7. MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep (`formal/mpcc_lag_weight/`)
+
+**目的。** Shuyan 2026-10-18：把阶段代价里滞后误差 (s−θ)² 的系数 q_l 在 [0.1, 10] 内以 0.2 为步长扫描，每圈一个常数，
+终端 (s_N−θ_N)² 的系数始终是 2·q_l，看 MPCC 的表现怎么随 q_l 变化；只用原定起点 s = −2 m，用虚拟机。（她第一条消息写的是
+轮廓误差 n² 的系数、范围 [1, 30]，在任何正式圈之前改正为滞后误差系数。）
+
+**Purpose.** Shuyan 2026-10-18: sweep the weight q_l of the lag error (s−θ)² in the stage cost over [0.1, 10] in steps of 0.2,
+one constant per lap, terminal weight of (s_N−θ_N)² always 2·q_l, and see how the MPCC's lap changes with q_l; only the original
+start s = −2 m; on the VM. (Her first message named the contouring weight of n², range [1, 30]; corrected to the lag weight
+before any formal lap.)
+
+**协议 Protocol.** `formal/mpcc_lag_weight/PROTOCOL.md`。
+
+**设置 Settings.**
+
+| 项目 Item | 值 Value |
+|---|---|
+| 平台 Platform | `formal/mpcc_track_bound` 的 `z100_smooth_b0p10`：MPC 内部边界 0.10 m，\|n\| 松弛线性权重 100，smooth（容差 1e-6，tau_min 1e-3），SQP 上限 200，精确 Hessian，平移热启动，回退不变（平台 μ-only 控制器在 μ 0.10 重解）/ MPC bound 0.10 m, \|n\| slack weight 100, smooth profile, SQP limit 200, exact Hessian, shifted warm start, fallback unchanged |
+| 阶段代价 Stage cost | 10 n² + q_l (s−θ)² + 0.005 dD² + 0.025 dδ² − μ v_θ（每阶段 × dt 0.1 / × dt per stage） |
+| 终端代价 Terminal cost | 20 n_N² + 2 q_l (s_N−θ_N)² |
+| q_l 网格 grid | 0.1, 0.3, …, 9.9（50 个）+ 1.0（平台值）+ 10.0（区间端点）= 52；以 float32 传入 / passed as float32 |
+| μ | 0（Shuyan 写的代价本身，没有进度项）、0.10、0.20、0.241、0.35；编译进求解器（每个 μ 一个库）/ compiled in (one library per μ) |
+| 起点 Start | seed 0：s = −2 m、n = α = 0、静止，无抖动；每个 (μ, q_l) 一圈 / un-jittered, one lap per (μ, q_l) |
+| 判定 Rule | track_012（报告，不做挑选）/ reported, no selection |
+| 圈数 Laps | 260 扫描 + 10 对账 / 260 sweep + 10 reconcile |
+
+**为什么保留 μ / Why μ is kept.** 笔记本检查：没有进度项时车照样跑完一圈（11.927 s，平均 0.73 m/s），因为沿中心线匀速走、θ 跟着 s
+几乎不花代价，速度来自初始猜测（目标 1.2 m/s）和热启动而不是代价；所以 μ = 0 照写跑，另加 4 个平台参考 μ。/ Laptop check:
+without the progress term the car still completes the lap (11.927 s, mean 0.73 m/s), as constant-speed motion along the centre
+line with θ following s costs almost nothing, so the speed comes from the initial guess (1.2 m/s) and the warm start; μ = 0 is run
+as written, plus four reference μ of the platform.
+
+### 7.1 开跑前检查 / Pre-launch checks (2026-10-18, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| q_l = 1 对平台 μ-only 控制器（seed 0）/ q_l = 1 vs the platform's μ-only controller | μ 0.241：5.984333565 s，状态逐位相同 / bitwise; μ 0：11.926872485 s，逐位相同 / bitwise |
+| 两端 / ends (μ 0.241) | q_l 0.1：5.9819 s，界内，规划滞后 0.573 m；q_l 10：5.9844 s，界内，滞后 0.006 m / inside, planned lag 0.573 / 0.006 m |
+| 运行器 / runner (`ALLOW_DIRTY`, scratch, μ 0.35, 2 laps) | 正常，manifest finished；两圈都出界（0.153 / 0.145 m）/ runs; both laps leave 0.12 m |
+
+### 7.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `reconcile` + `sweep_mu*` | 对账 10 圈 + 5 μ × 52 q_l = 260 圈，代码 `6c1a033` / reconcile 10 laps + 260 sweep laps, code `6c1a033` | thesis-vm（16 个单线程任务 / 16 single-threaded jobs） | 1 + 5 × 3 | tbd | running |
+
+### 7.3 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-18 | 协议写成（正式圈之前）；扫描参数由 q_c 改为 q_l（正式圈之前）/ protocol written before any formal lap; swept weight changed from q_c to q_l before any formal lap | Shuyan |
