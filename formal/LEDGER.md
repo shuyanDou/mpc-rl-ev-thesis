@@ -1258,8 +1258,12 @@ written before any step）。
 
 | 运行 Run | 机器 Machine | 代码 Code | 步数 Steps | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `p3_fop_nopair_state_seed0` | thesis-vm, CPUs 8–15 | tbd | 100 000 | tbd | tbd |
-| `p3_fop_nopair_global_seed0` | thesis-vm, CPUs 8–15 | tbd | 100 000 | tbd | tbd |
+| `p3_fop_nopair_state_seed0` | thesis-vm, CPUs 8–15（`taskset -cp` 已核对 / checked） | `b96d7d5`（2026-10-18 16:46 UTC 推送 / pushed） | 100 000 | 2026-10-18 16:48:23 | running |
+| `p3_fop_nopair_global_seed0` | thesis-vm, CPUs 8–15（`taskset -cp` 已核对 / checked） | `b96d7d5`（2026-10-18 16:46 UTC 推送 / pushed） | 100 000 | 2026-10-18 16:48:23 | running |
+
+**中文。** §9 结束后（16:45:58 UTC 没有活动的 §9 任务，32 个 manifest 都是 finished）才推代码；推送完成后 VM 在 16:46:06 被§9 的会话收尾时关掉（它已先取回 §9 结果），所以第一次启动失败，16:48 重新开机后启动。两个运行同时跑，CPU 0–7 留给其他实验。
+
+**English.** The code was pushed only after section 9 had ended (no active section-9 units at 16:45:58 UTC, all 32 manifests finished); right after the push the section-9 session stopped the VM at 16:46:06 (its results already pulled), so the first launch failed; the VM was started again and both runs launched at 16:48. CPUs 0–7 are left for other experiments.
 
 ### 10.3 以前不带成对损失的 SAC-FOP / Earlier SAC-FOP runs without the pair loss (for comparison)
 
