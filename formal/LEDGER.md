@@ -21,6 +21,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | — |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
+| 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 运行中 / running | — |
 
 ---
 
@@ -1315,3 +1316,46 @@ written before any step）。
 |---|---|---|
 | 2026-10-18 | 两个运行在第 ~2 500 步停止并挪开 / both runs stopped at step ~2 500 and moved aside | Shuyan：先扫描 q_c 和 μ / scan q_c and μ first |
 | 2026-10-18 | 协议写成（任何步之前）；`train3.py` 加 `--pair-weight`（默认 10，阶段 3 不变），`launch.sh` 加 `train3np` / protocol written before any step; `--pair-weight` added (default 10 keeps phase 3), `train3np` launcher | Shuyan |
+
+---
+
+## 11. MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map with all soft-constraint linear slack weights at 100 (`formal/mpcc_mu_qc_map_z100/`)
+
+**目的。** Shuyan 2026-10-18（看了 §9 之后）：软约束的罚款要足够大才起约束作用，把 a_long、a_lat、D、δ 的线性罚款从 0.1 改成 100
+（|n| 已是 100）；节点之间的超限先不管；求解失败不计，只看实际轨迹（track_012）；a_lat 不计入判定规则；先冒烟测试，再在新平台上用
+16 核重画二维图，然后决定学一个还是两个参数、box 多大。
+
+**Purpose.** Shuyan 2026-10-18 (after §9): soft constraints need large enough penalties to act as constraints; the linear slack weights
+of a_long, a_lat, D, δ go from 0.1 to 100 (|n| already 100); inter-node excess not treated; solver failures not counted (track_012 on the
+path); a_lat not ruled; smoke test, then the map again on the new platform with 16 cores, then decide one or two parameters and the box.
+
+**协议 Protocol.** `formal/mpcc_mu_qc_map_z100/PROTOCOL.md`。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 控制器 Controller | `ctrl.py`：`qc.export_qc_ocp` 不变，之后 5 条软约束（a_long、a_lat、\|n\|、D、δ）线性罚款 zl = zu = 100，二次罚款 0.001 不变；回退 = 同一新平台在 (μ 0.10, q_c 10) 重解 |
+| μ | §9 的 0.10-0.35（步长 0.01，26 个）+ 0.40, 0.45, 0.50, 0.60, 0.70, 0.80, 1.0, 1.2, 1.5, 2.0（共 36）|
+| q_c | 同 §9（16 个）|
+| 起点 Starts | 同 §9：seed0 + 种子 7000-7019（只扰动 n）|
+| 圈数 Laps | 3 对账 + 576（seed0）+ 11 520（val）|
+
+### 11.1 开跑前检查 / Pre-launch checks (2026-10-18, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| 旧罚款重现 §9 / old weights repeat §9 | (0.22, 1.9953) 5.5421196195 s、(0.32, 3.9811) 5.1629895040 s、(0.10, 10) 7.3116574463 s，逐位相同 / bitwise (3/3) |
+| 新平台 seed0 33 圈（μ 0.10-1.2 × q_c 1-30）/ new platform, 33 seed-0 laps | 控制时刻 \|a_lat\| ≤ 3.99（仅一圈出界圈的一个节点 4.29），子步最大 4.33；求解失败 4 次（回退第 1 层）；μ 超过 0.35 圈速仍在变快（q_c 10：0.22 6.520 s，0.45 5.698，0.8 5.474，1.2 5.386）；出界只在高 μ、低 q_c：(0.6, 1)、(0.8, 1)、(1.2, 2) / a_lat ≤ 3.99 at control instants; laps still improve past 0.35; exits only at high μ with low q_c |
+| 运行器 / runner（对账、val μ 2.0 两圈、seed0 两圈）| 正常；(2.0, 30) 5.276 s 界内 |
+| 汇总与图（合成数据）/ aggregate and figure on synthetic data | 正常；合成等圈速线斜率 0.417、边界 0.5 被还原为 0.417 / 0.46 |
+
+### 11.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `reconcile` → `seed0_*` → `val_*` | `chain.sh`（unit `exp-muqcz-chain`），代码见下 / code below | thesis-vm（16 核 / 16 cores） | 1 + 16 + 16 | tbd | running |
+
+### 11.3 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-18 | 协议写成（正式圈之前）；冒烟后 μ 网格扩展到 2.0 / protocol written before any formal lap; μ grid extended to 2.0 after the smoke test | Shuyan / Claude |
