@@ -19,6 +19,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
 | 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
+| 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 运行中 / running | — |
 
 ---
 
@@ -1169,3 +1170,48 @@ input-rate costs and slack penalties. Failed solves (fallback took over): μ 0 5
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan |
 | 2026-10-18 | 运行完成并汇总；虚拟机已停 / runs finished and aggregated; VM stopped | 结果 / result |
+
+---
+
+## 9. MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map (`formal/mpcc_mu_qc_map/`)
+
+**目的。** Shuyan 2026-10-18：(1) μ 0.10–0.35（步长 0.01，26 个）× q_c 1–30 对数网格（16 个）的常数二维扫描，只用 s = −2 起点；
+(2) 用 20 个带扰动的验证起点复核，确认安全边界和最快的常数组合；supervisor 认为扰动只加在 n 上（赛车起点车头朝向和前后位置一致，
+只有侧向误差不同）；(3) 再决定学几个参数：安全区域在某个方向上平滑就同时学 μ 和 q_c（q_c 是否用 ln q_c 等结果再定）；圈速主要只取决于
+一个组合方向就只学那一个。只调 μ 的控制器不再作为参照（“当它不存在”）。
+
+**Purpose.** Shuyan 2026-10-18: (1) constant map μ 0.10–0.35 (step 0.01, 26) × q_c 1–30 on a log grid (16) from s = −2 only;
+(2) check on 20 perturbed validation starts to confirm the safe boundary and the fastest constant pair; the supervisor: perturb n only
+(the race start has the same heading and longitudinal position, only the lateral offset differs); (3) then decide how many parameters
+to learn. The μ-only controller is no longer a reference.
+
+**协议 Protocol.** `formal/mpcc_mu_qc_map/PROTOCOL.md`。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 控制器 Controller | `formal/mpcc_contour_weight/qc.py`（平台 `z100_smooth_b0p10`；阶段 q_c n² + (s−θ)² + 0.005 dD² + 0.025 dδ² − μ v_θ，终端 2 q_c n_N² + 2 (s_N−θ_N)²）|
+| μ | 0.10, 0.11, …, 0.35（26）|
+| q_c | 10^(k/10), k = 0…14，加 30：1, 1.2589, 1.5849, 1.9953, 2.5119, 3.1623, 3.9811, 5.0119, 6.3096, 7.9433, 10, 12.589, 15.849, 19.953, 25.119, 30（16）|
+| 起点 Starts | seed0：s = −2、n = α = 0；val：种子 7000–7019，扰动半宽 (s, n, α) = (0, 0.02, 0)，n 与以前验证起点相同、α = 0 / same n as the earlier validation starts, α = 0 |
+| 规则 Rules | track_012；安全组合 = 20/20；最快组合 = 通过多者优先，再比平均圈速 / safe = 20/20; fastest = most passes, then mean lap |
+| 圈数 Laps | 416（seed0）+ 8320（val，整张网格 / whole grid）|
+
+### 9.1 开跑前检查 / Pre-launch checks (2026-10-18, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| 运行器 val 分片（2 圈）/ runner, val | 种子 7000/7001：n0 0.01310 / 0.00955（与旧验证起点相同），α0 = 0；μ 0.10、q_c 1：6.342 / 6.242 s，界内 |
+| 运行器 seed0 分片（2 圈）/ runner, seed0 | μ 0.35、q_c 25.1：5.816 s 出界（0.142 m）；q_c 30：5.860 s 界内 |
+| 汇总、分析、画图（合成数据）/ aggregate, analysis, figure on synthetic data | 正常；合成等圈速线斜率 0.076、安全边界斜率 0.041 均被还原 / recovered |
+
+### 9.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `seed0_*` → `val_*` | `chain.sh`（unit `exp-muqc-chain`）：先 16 片 seed0（416 圈），再 16 片 val（8320 圈）| thesis-vm | 16 + 16 | tbd | running |
+
+### 9.3 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-18 | 协议写成（正式圈之前）；步骤 2 用整张网格而不是从单起点圈出的区域 / protocol written before any formal lap; step 2 drives the whole grid, not a region read off one start | 单起点有台阶；安全边界两侧都需要数据 / one start has steps; the boundary needs both sides |
