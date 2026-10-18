@@ -18,7 +18,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
 | 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
-| 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 运行中 / running | — |
+| 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
 
 ---
 
@@ -1129,10 +1129,43 @@ on the VM.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `reconcile` + `sweep_mu*` | 对账 4 圈 + 2 μ × 146 q_c = 292 圈，代码 `27cfbcb` / reconcile 4 laps + 292 sweep laps, code `27cfbcb` | thesis-vm（15 个单线程任务 / 15 single-threaded jobs） | 1 + 2 × 7 | tbd | running |
+| `reconcile` + `sweep_mu*` | 对账 4 圈 + 2 μ × 146 q_c = 292 圈，代码 `27cfbcb`（推送时 HEAD `f6d5e6e`，只多了 LEDGER）/ reconcile 4 laps + 292 sweep laps, code `27cfbcb` (pushed HEAD `f6d5e6e`, LEDGER only on top) | thesis-vm（15 个单线程任务 / 15 single-threaded jobs） | 1 + 2 × 7 | 2026-10-18 15:49 | finished 15:53 (15/15; 58-183 s per job); pulled; aggregated on the laptop; thesis-vm stopped 15:54 |
 
-### 8.3 改动记录 / Change log
+### 8.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 每圈记录 / lap records | VM `~/thesis/output/formal/mpcc_contour_weight/<run>/laps.jsonl`; pulled `gce_results/thesis-vm/formal/mpcc_contour_weight/` |
+| 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_contour_weight/summary/{summary.json, table.csv, fig_qc_sweep.png}` |
+| 重新汇总 / re-analysis | `python -m formal.mpcc_contour_weight.sweep --stage aggregate --root gce_results/thesis-vm/formal/mpcc_contour_weight` |
+
+### 8.4 主要结果 / Headline results (start seed 0, one lap per point)
+
+| μ | 界内 Inside 0.12 m | q_c = 1 | q_c = 10 | q_c = 30 | 最大 \|n\| (q_c 1 → 30) | 平均 \|n\| (q_c 1 → 30) |
+|---|---|---|---|---|---|---|
+| 0 | 146/146 | 11.179 s | 11.927 s | 12.794 s | 0.053 → 0.013 m | 0.014 → 0.005 m |
+| 0.10 | 146/146 | 6.302 s | 7.312 s | 7.659 s | 0.116 → 0.036 m | 0.051 → 0.009 m |
+
+**中文。** 对账：q_c = 10 与平台 μ-only 控制器逐位相同（两个 μ）。与 q_l 不同，q_c 对圈速有很强、接近单调的影响：μ 0.10 时圈速
+≈ 6.42 + 0.383 ln q_c（与 ln q_c 相关 0.989），q_c 从 10 降到 1 快 1.01 s，全部在 0.12 m 内（q_c ≤ 2.4 时子步最大 \|n\| 越过 MPC 自己的
+0.10 m 但未出赛道，步末 ≤ 0.097 m）；曲线上仍有小台阶（单步最大升 216 ms、降 100 ms）。μ 0.10 下有 24 圈横向加速度短暂超过 4 m/s²（共 68 步，
+最大 4.12；软约束，只报告），集中在 q_c 1-6 和 10-15。μ = 0 时车速由初始猜测和热启动决定（0.68-0.77 m/s），q_c 越大越慢，没有实际意义。
+μ 和 q_c 不是只通过比值 μ/q_c 起作用：比值相同的 (μ 0.2, q_c 10) 6.577 s 对 (μ 0.1, q_c 5) 7.010 s；(0.241, 10) 5.984 s 对 (0.1, 4.2) 6.943 s；
+(0.35, 10) 5.217 s 对 (0.1, 2.8) 6.775 s（平台数据取自 §7 的 q_l = 1 圈），因为 μ 还要和固定的输入变化率代价、软约束罚款抗衡。求解失败：μ 0 52 圈共 57 次，
+μ 0.10 18 圈共 19 次，都由回退接管。
+
+**English.** Reconcile: q_c = 10 equals the platform's μ-only controller bitwise at both μ. Unlike q_l, q_c moves the lap strongly and
+almost monotonically: at μ 0.10 lap ≈ 6.42 + 0.383 ln q_c (correlation with ln q_c 0.989); q_c 10 → 1 is 1.01 s faster, every lap inside
+0.12 m (for q_c ≤ 2.4 the sub-step max \|n\| passes the MPC's own 0.10 m but not the track; step ends ≤ 0.097 m); small steps remain
+(largest single rise 216 ms, drop 100 ms). At μ 0.10, 24 laps briefly exceed \|a_lat\| 4 m/s² (68 steps, max 4.12; soft, report only),
+in q_c 1-6 and 10-15. At μ = 0 the speed comes from the initial guess and warm start (0.68-0.77 m/s) and falls with q_c; not a usable
+controller. μ and q_c do not act through the ratio μ/q_c alone: equal ratios give (μ 0.2, q_c 10) 6.577 s vs (0.1, 5) 7.010 s; (0.241, 10)
+5.984 vs (0.1, 4.2) 6.943; (0.35, 10) 5.217 vs (0.1, 2.8) 6.775 (platform laps from §7 at q_l = 1), because μ also works against the fixed
+input-rate costs and slack penalties. Failed solves (fallback took over): μ 0 57 in 52 laps, μ 0.10 19 in 18 laps.
+
+### 8.5 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan |
+| 2026-10-18 | 运行完成并汇总；虚拟机已停 / runs finished and aggregated; VM stopped | 结果 / result |
