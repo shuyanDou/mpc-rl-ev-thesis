@@ -22,6 +22,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | — |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | — |
+| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 运行中 / running | — |
 
 ---
 
@@ -1394,3 +1395,46 @@ Against §9 on the 270 pairs safe in both, the new platform is slower by a media
 |---|---|---|
 | 2026-10-18 | 协议写成（正式圈之前）；冒烟后 μ 网格扩展到 2.0 / protocol written before any formal lap; μ grid extended to 2.0 after the smoke test | Shuyan / Claude |
 | 2026-10-19 | 运行完成并汇总。`chain.sh` 的等待循环用 `systemctl … \| grep -q .`，在 pipefail 下 grep 提前关管道会让 systemctl 报 broken pipe、循环提前结束（日志 17:35 的 'val done' 早于分片实际结束），结果不受影响；已改为 `[ -n "$(systemctl …)" ]`（本章和 §9 的 chain.sh）。等待会话中途结束，VM 空转到 23:17 UTC 才取回并关机 / runs finished and aggregated; the chain's wait loop (`systemctl … \| grep -q .` under pipefail) ended early on a broken pipe, no result affected, fixed in both chain.sh; the waiting session ended, so the VM idled until 23:17 UTC before the pull and stop | 结果、工具修复 / result, tooling fix |
+
+---
+
+## 12. MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP and SAC-ZOP, nominal car (`formal/mpcc_two_param/`)
+
+**目的。** Shuyan 2026-10-19（看了 §11 之后）：先不找 box 上限，用 SAC-FOP 和 SAC-ZOP 同时学 μ 和 q_c，只用名义车，看能不能学出随位置变化的
+q_c 和 μ；在目前的 box 里还学不到的话，就按只学 μ 写论文。每种设置一个 seed（看学习趋势）；之后设计引入简易模型失配的实验。
+
+**Purpose.** Shuyan 2026-10-19 (after §11): skip the box's upper end; let SAC-FOP and SAC-ZOP learn μ and q_c together on the nominal
+car and see whether they learn a position-dependent q_c and μ; if not in the current box, the thesis is written with μ alone. One
+seed per arm (trend); a simple model-mismatch experiment comes next.
+
+**协议 Protocol.** `formal/mpcc_two_param/PROTOCOL.md`。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 平台 Platform | §11 的新平台（5 条软约束线性罚款 100，MPC 边界 0.10 m，smooth，SQP 200，精确 Hessian）/ §11's all-100 slack platform |
+| 可学参数 Parameters | p = (ln μ, ln q_c)，μ = e^p₀，q_c = e^p₁；box μ ∈ [0.08, 2.0]、q_c ∈ [1, 30]；初值 (0.10, 10) / box and anchor |
+| 阶段/终端代价 Costs | q_c n² + (s−θ)² + 0.005 dD² + 0.025 dδ² − μ v_θ；2 q_c n_N² + 2 (s_N−θ_N)² |
+| 训练器 Trainers | train3 的：SAC-FOP（exp12 trainer，**不带成对损失**）、SAC-ZOP（熵在 z）；γ 0.995、τ 0.02、batch 64、buffer 40 000、lr_q 3e-4、lr_π 1e-4（state）/1e-3（global）、α₀ 0.05、目标熵 −2、5 万步 |
+| 起点 Starts | 训练与验证都只扰动 n（U[−0.02, 0.02] m）；验证 7000-7019 共 20 个，每 5000 步一次 |
+| 运行 Runs | fop_state_seed0（4 线程）、zop_state_seed0、zop_global_seed0 |
+| 判据 Test | 最后检查点：圈内 p90−p10 ≥ 0.20 且起点间曲线相关 ≥ 0.80（ln μ 或 ln q_c）即“随位置变化”；一个 seed，只算趋势 |
+
+### 12.1 开跑前检查 / Pre-launch checks (2026-10-19, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| 常数参数经两参数控制器 / constants through the two-parameter controller (seed 0) | 与 §11 相差 ≤ 3.4 ms：(0.10, 10) 7.4557 对 7.4591 s，(2.0, 12.59) 5.296303 对 5.296303，(0.35, 1) 5.6811 对 5.6793，(0.22, 2.0) 5.951077 对 5.951077（exp(float32(ln x)) 舍入，非逐位）|
+| 第一次冒烟 / first smoke | μ 下界 0.10 等于初值，对齐时 atanh 为无穷，策略给出 NaN，每步由回退驾驶 → 下界改为 0.08，对齐函数拒绝边界上的锚点 / anchor on the box edge → NaN → lower end 0.08 |
+| 第二次冒烟（ZOP 1500 步 ×2，FOP 900 步）/ second smoke | 第 0 步验证三者都 20/20、7.452 s、(0.100, 10.00)、失败圈 0；ZOP state 1500 步：μ 0.248、q_c 7.45、ln μ 圈内 spread 0.66（相关 0.99）、6.146 s；ZOP global：μ 0.105、q_c 8.73、7.351 s；FOP 900 步：7.416 s |
+
+### 12.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|
+| `fop_state_seed0`, `zop_state_seed0`, `zop_global_seed0` | `launch.sh`，代码 `5045be1` / code `5045be1` | thesis-vm | tbd | running |
+
+### 12.3 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-19 | 协议写成（正式步之前）；每种设置 1 个 seed；μ 下界 0.10 → 0.08（冒烟发现锚点在边界上）/ protocol before any formal step; one seed per arm; μ lower end 0.08 | Shuyan / Claude |
