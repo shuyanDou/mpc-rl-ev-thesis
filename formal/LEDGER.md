@@ -22,7 +22,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | Results §6.1 `sec:r_platform` (conventional penalty) |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
-| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | SAC-ZOP 完成，SAC-FOP 运行中 / SAC-ZOP finished, SAC-FOP running | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule` |
+| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 三个运行全部完成并取回 / all three runs finished and pulled (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule` |
 
 ---
 
@@ -1431,7 +1431,7 @@ seed per arm (trend); a simple model-mismatch experiment comes next.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `fop_state_seed0`, `zop_state_seed0`, `zop_global_seed0` | `launch.sh`，代码 `5045be1`（推送时 HEAD `ac2c330`）/ code `5045be1` (pushed HEAD `ac2c330`) | thesis-vm（gce-autostop IDLE_MIN 20）| 2026-10-19 00:19 | SAC-ZOP both finished ~01:22 (3801 s); pulled to `gce_results/thesis-vm/formal/mpcc_two_param/` (no ckpts); SAC-FOP running (~6 000 steps at 01:15, ETA ~08:00) |
+| `fop_state_seed0`, `zop_state_seed0`, `zop_global_seed0` | `launch.sh`，代码 `5045be1`（推送时 HEAD `ac2c330`）/ code `5045be1` (pushed HEAD `ac2c330`) | thesis-vm（gce-autostop IDLE_MIN 20）| 2026-10-19 00:19 | SAC-ZOP both finished ~01:22 (3801 s); pulled to `gce_results/thesis-vm/formal/mpcc_two_param/` (no ckpts); SAC-FOP finished ~08:23 (29 051 s, 4 threads), pulled 08:26 with ckpts (67 MB) |
 
 ### 12.3 SAC-ZOP 结果（SAC-FOP 待完成）/ SAC-ZOP results (SAC-FOP pending)
 
@@ -1447,6 +1447,27 @@ seed per arm (trend); a simple model-mismatch experiment comes next.
 \|κ(s)\|: ln q_c −0.55, ln μ −0.32. Per-lap actor: 20/20, 5.282 s at (μ 1.93, q_c 25.2). State vs per-lap: 7.7 ms faster on average
 (−38 to +45 ms per start, faster on 12 of 20), 23 ms faster than the map's best constant (2.0, 12.6) 5.297 s; one seed, not enough to
 claim a gain.
+
+### 12.3b SAC-FOP 结果 / SAC-FOP results (2026-10-19, pulled by the session rewriting Introduction/Background/Theory)
+
+**中文。** 随状态 actor，第 50 000 步（最后一个检查点）：20 个验证起点中 14 圈在赛道内，合格圈平均 6.267 s（初值 7.452 s，快 1.19 s；
+SAC-ZOP 随状态 5.274 s）；6 圈出界，出界位置 s = 3.88-4.54 m；12 圈中至少一步求解失败（fallback 接管）。几何平均 μ 0.338、q_c 4.28；
+圈内 spread ln μ 2.665（起点间相关 0.97）、ln q_c 3.333（0.93）→ 按判据两者都“随位置变化”，但权重在 box 两端之间切换：ln μ 的
+p10/p90 中位数 −2.30/0.33（μ ≈ 0.10/1.39），ln q_c 0.009/3.34（q_c ≈ 1.0/28）；23% 的步 μ < 0.12，28% 的步 q_c < 1.2，26% 的步
+q_c > 25，7% 的步同时 μ > 1 且 q_c < 2（§11 二维图上方不合格的“高 μ、低 q_c”角落）；出界所在的 s 4.0-4.5 m 段 μ 中位数 0.80、
+q_c 1.96。SAC-ZOP 随状态 actor 从不进入这个角落（μ 1.6-1.9）。各检查点：5k 7.349 s 20/20、10k 6.264 20/20、15k 7.591 20/20
+（μ 0.092）、20k 6.906 20/20、25k 6.716 20/20、30k 6.636 18/20、35k 6.599 15/20、40k 6.518 19/20、45k 6.291 18/20、50k 6.267 14/20。
+训练 618 个回合，31 个出界；墙钟 29 051 s（8.07 h，4 线程，0.58 s/步），SAC-ZOP 3 801 s（1 线程，0.076 s/步）。一个 seed。
+
+**English.** State actor, step 50 000 (last checkpoint): 14 of 20 validation laps inside the track, mean 6.267 s over them (initial
+7.452 s, 1.19 s faster; SAC-ZOP state 5.274 s); 6 exits at s = 3.88-4.54 m; 12 laps with at least one failed solve (fallback).
+Geometric means μ 0.338, q_c 4.28; within-lap spread ln μ 2.665 (start-to-start correlation 0.97), ln q_c 3.333 (0.93) -> position
+dependent by the test, but the weights switch between the ends of the box: median p10/p90 of ln μ −2.30/0.33 (μ ≈ 0.10/1.39), of
+ln q_c 0.009/3.34 (q_c ≈ 1.0/28); 23 % of steps μ < 0.12, 28 % q_c < 1.2, 26 % q_c > 25, 7 % μ > 1 with q_c < 2 (the inadmissible
+high-μ low-q_c corner of the §11 map); in s 4.0-4.5 m, where the exits occur, median μ 0.80 and q_c 1.96. The SAC-ZOP state actor
+never enters that corner (μ 1.6-1.9). Checkpoints as in the Chinese paragraph. Training 618 episodes, 31 exits; wall time 29 051 s
+(8.07 h, 4 threads, 0.58 s/step) against 3 801 s for SAC-ZOP (1 thread, 0.076 s/step). One seed.
+Data / 数据：`gce_results/thesis-vm/formal/mpcc_two_param/fop_state_seed0/` (`val_log.csv`, `validation_*.json` laps and profiles, `train_episode_log.csv`, `timing.json`, `ckpts/`).
 
 ### 12.4 改动记录 / Change log
 
