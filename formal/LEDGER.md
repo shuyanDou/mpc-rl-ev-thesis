@@ -22,7 +22,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | Results §6.1 `sec:r_platform` (conventional penalty) |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
-| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 三个运行全部完成并取回 / all three runs finished and pulled (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule` |
+| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
 
 ---
 
@@ -1469,8 +1469,22 @@ never enters that corner (μ 1.6-1.9). Checkpoints as in the Chinese paragraph. 
 (8.07 h, 4 threads, 0.58 s/step) against 3 801 s for SAC-ZOP (1 thread, 0.076 s/step). One seed.
 Data / 数据：`gce_results/thesis-vm/formal/mpcc_two_param/fop_state_seed0/` (`val_log.csv`, `validation_*.json` laps and profiles, `train_episode_log.csv`, `timing.json`, `ckpts/`).
 
+### 12.3c 判定与论文 / Verdict and thesis use (2026-10-19)
+
+**中文。** SAC-ZOP 随状态 actor 学到了与赛道相关、可重复的随位置变化参数，并达到最好常数的水平；SAC-FOP 的随位置变化在 box 两端切换、
+与曲率无关，并进入二维图上不合格的高 μ、低 q_c 角落。Shuyan 的规则（学不到就只写 μ）不触发。论文 Results 第 6 章与 Discussion 第 7 章已按
+§9/§11/§7/§12 重写（6.3 `tab:r_learning`、6.4 `fig:r_schedule` 含 SAC-FOP 平均曲线、7.4 `sec:d_critic`）。thesis-vm 08:30 UTC 由本会话
+确认无 exp-* 任务后关闭。
+
+**English.** The SAC-ZOP state actor learned a track-related, repeatable position-dependent schedule at the best-constant level;
+SAC-FOP's position dependence switches between the box ends without relation to curvature and enters the inadmissible high-μ low-q_c
+corner of the map. Shuyan's fallback rule (write μ only) is not triggered. Thesis Results ch. 6 and Discussion ch. 7 rewritten on
+§9/§11/§7/§12 (6.3 `tab:r_learning`, 6.4 `fig:r_schedule` with the SAC-FOP mean profile, 7.4 `sec:d_critic`). thesis-vm stopped at
+08:30 UTC after checking that no exp-* unit was active.
+
 ### 12.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-19 | 协议写成（正式步之前）；每种设置 1 个 seed；μ 下界 0.10 → 0.08（冒烟发现锚点在边界上）/ protocol before any formal step; one seed per arm; μ lower end 0.08 | Shuyan / Claude |
+| 2026-10-19 | 判定写入（12.3c）；论文第 6、7 章按本章重写；删去重复的 12.4 标题 / verdict (12.3c); thesis ch. 6-7 rewritten; duplicate 12.4 heading removed | 结果 / result |
