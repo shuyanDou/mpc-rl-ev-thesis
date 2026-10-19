@@ -17,12 +17,12 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 3 | MPCC 名义车 SAC-FOP 训练 / MPCC nominal-car SAC-FOP training | `formal/mpcc_nominal_training/` | 两个 seed 共 10 个运行全部跑完并取回，未分析 / all 10 runs (5 configurations × seeds 0, 1) finished and pulled, not analysed | tbd |
 | 4 | leap-c 原版赛车 SAC-FOP（14 个权重）/ leap-c's original race-car SAC-FOP (14 weights) | `formal/leapc_race_car_original/` | seed 0 在第 ~26 500 步停止（Shuyan，2026-10-06），已取回；没学到 / seed 0 stopped at step ~26 500 (Shuyan, 2026-10-06), pulled; did not learn | — (reference run) |
 | 5 | MPCC 0.12 m 余量下的 μ 学习 / MPCC progress-weight learning under a 0.12 m margin | `formal/mpcc_margin_schedule/` | E1-E4、E5b、E6、E7 完成并取回；E5a 等决定 / E1-E4, E5b, E6, E7 finished and pulled; E5a awaiting decision | tbd |
-| 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | — |
+| 7 | MPCC 滞后误差权重 q_l 扫描 / MPCC lag-weight q_l sweep | `formal/mpcc_lag_weight/` | 完成并已分析 / finished and analysed | Results §6.2 `tab:r_gauge` |
 | 8 | MPCC 轮廓误差权重 q_c 扫描（μ 0 和 0.10）/ MPCC contouring-weight q_c sweep (μ 0 and 0.10) | `formal/mpcc_contour_weight/` | 完成并已分析 / finished and analysed | — |
-| 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | — |
+| 9 | MPCC 常数 (μ, q_c) 二维图 / MPCC constant (μ, q_c) map | `formal/mpcc_mu_qc_map/` | 完成并已分析 / finished and analysed | Results §6.1 `sec:r_platform` (conventional penalty) |
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
-| 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | — |
-| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 运行中 / running | — |
+| 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
+| 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | SAC-ZOP 完成，SAC-FOP 运行中 / SAC-ZOP finished, SAC-FOP running | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule` |
 
 ---
 
