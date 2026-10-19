@@ -1431,9 +1431,24 @@ seed per arm (trend); a simple model-mismatch experiment comes next.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `fop_state_seed0`, `zop_state_seed0`, `zop_global_seed0` | `launch.sh`，代码 `5045be1` / code `5045be1` | thesis-vm | tbd | running |
+| `fop_state_seed0`, `zop_state_seed0`, `zop_global_seed0` | `launch.sh`，代码 `5045be1`（推送时 HEAD `ac2c330`）/ code `5045be1` (pushed HEAD `ac2c330`) | thesis-vm（gce-autostop IDLE_MIN 20）| 2026-10-19 00:19 | SAC-ZOP both finished ~01:22 (3801 s); pulled to `gce_results/thesis-vm/formal/mpcc_two_param/` (no ckpts); SAC-FOP running (~6 000 steps at 01:15, ETA ~08:00) |
 
-### 12.3 改动记录 / Change log
+### 12.3 SAC-ZOP 结果（SAC-FOP 待完成）/ SAC-ZOP results (SAC-FOP pending)
+
+**中文。** 随状态 actor（第 50 000 步）：20/20，5.274 s；ln μ 圈内 spread 0.233（起点间相关 0.96）、ln q_c 1.173（0.98）→ 按判据两者都
+“随位置变化”。μ 与 q_c 在固定位置同时下降（s ≈ 1.45、2.2、3.5、5.3、6.4：μ 低到 1.27-1.52，q_c 低到 4.6-10），直道与弯 D（s 7.8-8.2）保持
+高位（μ ≈ 1.9，q_c ≈ 24）；与 \|κ(s)\| 的相关：ln q_c −0.55、ln μ −0.32。每圈常数 actor：20/20，5.282 s，(μ 1.93, q_c 25.2)。随状态对每圈常数：
+平均快 7.7 ms（逐起点 −38 至 +45 ms，20 个起点中 12 个更快），对二维图最好常数 (2.0, 12.6) 5.297 s 快 23 ms；一个 seed，不足以说有收益。
+图 `gce_results/thesis-vm/formal/mpcc_two_param/summary/fig_zop_profiles_50000.png`。
+
+**English.** State actor (step 50 000): 20/20, 5.274 s; within-lap spread ln μ 0.233 (start-to-start correlation 0.96), ln q_c 1.173
+(0.98) -> both position dependent by the test. μ and q_c dip together at fixed positions (s ≈ 1.45, 2.2, 3.5, 5.3, 6.4: μ down to
+1.27-1.52, q_c down to 4.6-10) and stay high on the straights and in corner D (s 7.8-8.2) (μ ≈ 1.9, q_c ≈ 24); correlation with
+\|κ(s)\|: ln q_c −0.55, ln μ −0.32. Per-lap actor: 20/20, 5.282 s at (μ 1.93, q_c 25.2). State vs per-lap: 7.7 ms faster on average
+(−38 to +45 ms per start, faster on 12 of 20), 23 ms faster than the map's best constant (2.0, 12.6) 5.297 s; one seed, not enough to
+claim a gain.
+
+### 12.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
