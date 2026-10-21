@@ -23,7 +23,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
 | 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
-| 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 2026-10-21 15:12 UTC 在 thesis-vm 运行中 / running on thesis-vm | Results §6.1-6.2 (planned) |
+| 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
 
 ---
 
@@ -1532,7 +1532,7 @@ learning (μ, q_c). Reported as measured; the choice of learnable parameters sta
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `reconcile` → `slack_*` → `cost_*` | `chain.sh`（unit `exp-wscreen-chain`），代码 `1158ad5`；gce-autostop IDLE_MIN 20；VM 对账 3/3 逐位相同 / code `1158ad5`; VM reconcile 3/3 bitwise | thesis-vm（16 核，单线程任务 / 16 cores, single-threaded jobs） | 1 + 16 + 16（轮转分片 / round robin） | 2026-10-21 15:12 | running |
+| `reconcile` → `slack_*` → `cost_*` | `chain.sh`（unit `exp-wscreen-chain`），代码 `1158ad5`；gce-autostop IDLE_MIN 20；VM 对账 3/3 逐位相同 / code `1158ad5`; VM reconcile 3/3 bitwise | thesis-vm（16 核，单线程任务 / 16 cores, single-threaded jobs） | 1 + 16 + 16（轮转分片 / round robin） | 2026-10-21 15:12 | finished 17:14（32/32 分片 finished，6552 + 6363 圈）；VM 17:34 空闲自动关机；18:2x 因 europe-north1-a 无 T2D 资源（ZONE_RESOURCE_POOL_EXHAUSTED，t2d-16 与 t2d-4 都不行）临时改 e2-standard-4 开机只为取回，取回后关机并改回 t2d-standard-16 / finished 17:14 (32/32 shards); VM auto-stopped 17:34; restarted as e2-standard-4 only to pull (no T2D capacity), stopped, machine type restored to t2d-standard-16 |
 
 ### 13.3 结果在哪里 / Where the results are
 
@@ -1542,8 +1542,74 @@ learning (μ, q_c). Reported as measured; the choice of learnable parameters sta
 | 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_weight_screen/summary/{summary.json, slack_cells.csv, cost_cells.csv, fig_slack_scan.png, fig_cost_scan.png}` |
 | 重新汇总 / re-analysis | `python -m formal.mpcc_weight_screen.screen --stage aggregate --root gce_results/thesis-vm/formal/mpcc_weight_screen` |
 
+### 13.3b 主要结果 / Headline results
+
+**对账 Reconcile.** 3/3 seed-0 逐位相同（VM）；A 部分 z = 100 的 504 圈中 499 圈与 §11 逐位相同，另 5 圈全在 §11 合格边界之外的组合
+（(0.6, 1)、(1.0, 1)、(0.6, 3.16)），起点 7003 只差 2e-9 s，说明是浮点差在混沌区放大（其中一圈由界内变出界）/ 499/504 laps at z = 100
+bitwise = §11; the other 5 are at pairs beyond §11's admissible boundary, where a 2e-9 s difference grows.
+
+**A 部分（z）/ Part A (z).**
+
+| z | 合格组合 Admissible pairs (of 24) | 合格圈控制时刻最大 \|a_lat\| | 控制时刻最大 \|n\| | 每圈求解失败 Failed solves/lap | 每步 SQP / 求解 ms | 与 z = 100 的圈时差（共同合格组合）median / max |
+|---|---|---|---|---|---|---|
+| 0.01 | 2 | 29.2 | 0.119 | 26.3 | 100 / 180 | — |
+| 0.1（leap-c 默认）| 3 | 15.3 | 0.116 | 20.8 | 90 / 150 | — |
+| 1 | 4 | 4.002 | 0.120 | 11.5 | 77 / 123 | — |
+| 10 | 9 | 3.991 | 0.120 | 3.85 | 51 / 73 | — |
+| 31.6 | 14 | 3.995 | 0.118 | 0.64 | 37 / 48 | +0.1 / 49 ms |
+| 100 | 17 | 3.998 | 0.110 | 0.27 | 34.5 / 44 | 0 |
+| 316 | 18 | 3.999 | 0.106 | 0.27 | 34.4 / 46 | +0.1 / 89 ms |
+| 1000 | 17 | 4.000 | 0.102 | 0.29 | 34.4 / 50 | +0.9 / 97 ms |
+| 3162 | 17 | 4.000 | 0.101 | 0.29 | 34.0 / 55 | +1.3 / 98 ms |
+| 10 000 | 20 | 4.000 | 0.105 | 0.35 | 34.4 / 62 | +28.8 / 177 ms |
+
+**中文。** 预先登记的 z* 规则（以 z = 10 000 为参照，圈时差 ≤ 20 ms）给出 z* = 10 000 > 100 → 按协议先报 Shuyan，平台暂不改。原因：
+圈时在 z = 100-3162 形成平台（相对 z = 100 中位数差 ≤ 1.3 ms，316 与 1000 之间最大 24 ms），而 z = 10 000 是另一个状态：节点上的规划相同
+（规划松弛都在内点下限 0.01/z），但节点之间的子步 |n| 更小（如 (1.0, 10) 0.110 对 0.118 m），激进组合慢 50-150 ms，多 3 个合格组合，
+求解时间 +40 %。z ≤ 0.1 时约束被拿去换速度（控制时刻 |a_lat| 15-29 m/s²）；z ≥ 1 起 |a_lat| 在控制时刻 ≤ 4.003；合格组合随 z 增大到 100
+附近才进入平台；z ≥ 100 时 79-92 % 合格圈的最大规划松弛在下限 3 倍以内（z 31.6 为 66 %）。
+**English.** The pre-registered z* rule (reference z = 10 000, laps within 20 ms) gives z* = 10 000 > 100 → reported to Shuyan, platform not
+changed. Laps form a plateau over z = 100-3162 (median difference to z = 100 ≤ 1.3 ms; 316 vs 1000 max 24 ms); z = 10 000 is another regime:
+same plans at the nodes (plan slacks at the interior-point floor 0.01/z) but smaller inter-node |n| (e.g. (1.0, 10) 0.110 vs 0.118 m),
+50-150 ms slower on aggressive pairs, 3 more admissible pairs, solve time +40 %. z ≤ 0.1 trades the constraints for speed (|a_lat| 15-29
+m/s² at control instants); from z = 1 on |a_lat| ≤ 4.003 at control instants; admissible pairs reach the plateau near 100; for z ≥ 100,
+79-92 % of admissible laps have their largest plan slack within 3× the floor (66 % at 31.6).
+
+**B 部分（代价权重）/ Part B (cost weights).** 合格倍数上 / over admissible factors:
+
+| 基点 Base（圈时 lap）| 权重 Weight | 合格倍数 Adm. (of 21) | 圈时跨度 Span [s] | 最大收益 Best gain [s] | 最大损失 Loss [s] | 局部斜率 Local slope [s per ln w] |
+|---|---|---|---|---|---|---|
+| initial (0.10, 10), 7.451 s | μ | 21 | 5.28 | 2.04 (×10) | 3.24 | −1.16 |
+| | q_c | 21 | 1.53 | 0.91 (×0.1) | 0.62 | +0.37 |
+| | q_l | 21 | 0.013 | 0.01 | 0.003 | −0.001 |
+| | r_D | 21 | 0.70 | 0.27 (×0.1) | 0.42 | +0.14 |
+| | r_δ | 21 | 4.30 | 0.11 (×0.1) | 4.18 (×10) | +0.16 |
+| middle (0.45, 10), 5.701 s | μ | 19 | 3.22 | 0.46 (×5) | 2.76 | −0.68 |
+| | q_c | 15 | 1.23 | 0.06 | 1.17 | +0.35 |
+| | q_l | 21 | 0.043 | 0.005 | 0.038 | 0.000 |
+| | r_D | 18 | 0.52 | 0.16 (×0.16) | 0.36 | +0.09 |
+| | r_δ | 21 | 0.37 | 0.015 | 0.36 | +0.06 |
+| best (2.0, 12.6), 5.297 s | μ | 12 | 1.68 | 0.07 (×1.26) | 1.61 | — |
+| | q_c | 11 | 0.71 | 0 | 0.71 | — |
+| | q_l | 6 | 0.07 | 0.05 | 0.02 | — |
+| | r_D | 13 | 0.23 | 0.11 (×0.13) | 0.12 | — |
+| | r_δ | 6 | 0.07 | 0.02 | 0.05 | — |
+
+**中文。** 两个能定义局部斜率的基点上，斜率排序都是 μ > q_c > 两个变化率权重 > q_l（初值点 1.16 / 0.37 / 0.16、0.14 / 0.001；中间点
+0.68 / 0.35 / 0.09、0.06 / 0.000）；μ 和 q_c 是两个方向都起作用的权重。r_δ 单向：调大只会变慢（×10 慢 4.18 s，平均车速 1.13 → 0.73 m/s），
+调小最多快 0.11 s。r_D 双向但较小；在最好常数点降低 r_D 仍可快 0.11 s（×0.13，5.19 s，20/20），是 μ 和 q_c 之外剩下的最大单项收益。
+q_l 是规范自由度（新平台：规划领先量 / (μ/4q_l) 中位数 1.03 / 1.00 / 0.93，2 s 规划进度变化 ≤ 0.4 %）。最好常数点在合格边界上：任何
+权重（连 q_l）改变都会让部分起点出界，所以那里没有局部斜率。
+**English.** At both bases with a local slope, the order is μ > q_c > the two rate weights > q_l (initial 1.16 / 0.37 / 0.16, 0.14 / 0.001;
+middle 0.68 / 0.35 / 0.09, 0.06 / 0.000); μ and q_c act in both directions. r_δ is one-sided: raising it only slows the car (×10 +4.18 s,
+mean speed 1.13 → 0.73 m/s), lowering it gains at most 0.11 s. r_D acts both ways but less; at the best constant pair lowering it still
+gains 0.11 s (×0.13, 5.19 s, 20/20), the largest single-weight gain left there. q_l is a gauge (new platform: planned lead over μ/(4 q_l)
+median 1.03 / 1.00 / 0.93, planned 2 s progress within 0.4 %). The best constant pair lies on the admissible boundary: changing any weight,
+q_l included, makes some starts exit, so no local slope exists there.
+
 ### 13.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-21 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan / Claude |
+| 2026-10-21 | 运行完成并汇总；z* = 10 000 > 100，按协议先报 Shuyan / runs finished and aggregated; z* = 10 000 > 100, reported to Shuyan per protocol | 结果 / result |
