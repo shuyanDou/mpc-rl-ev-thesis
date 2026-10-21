@@ -23,6 +23,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 10 | MPCC SAC-FOP 不带成对损失（赛道边界平台）/ MPCC SAC-FOP without the pair loss (track-bound platform) | `formal/mpcc_track_bound/`（阶段 3np / phase 3np）| 2026-10-18 第 ~2 500 步停止（Shuyan：先扫描 q_c 和 μ 再决定学什么），未重跑 / stopped at step ~2 500 (Shuyan: scan q_c and μ first), not rerun | — |
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
 | 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
+| 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 2026-10-21 15:12 UTC 在 thesis-vm 运行中 / running on thesis-vm | Results §6.1-6.2 (planned) |
 
 ---
 
@@ -1488,3 +1489,61 @@ corner of the map. Shuyan's fallback rule (write μ only) is not triggered. Thes
 |---|---|---|
 | 2026-10-19 | 协议写成（正式步之前）；每种设置 1 个 seed；μ 下界 0.10 → 0.08（冒烟发现锚点在边界上）/ protocol before any formal step; one seed per arm; μ lower end 0.08 | Shuyan / Claude |
 | 2026-10-19 | 判定写入（12.3c）；论文第 6、7 章按本章重写；删去重复的 12.4 标题 / verdict (12.3c); thesis ch. 6-7 rewritten; duplicate 12.4 heading removed | 结果 / result |
+
+---
+
+## 13. MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans before learning: the slack weight z and the cost weights one at a time (`formal/mpcc_weight_screen/`)
+
+**目的。** Shuyan 2026-10-21：为论文 Results 补充实验，在进入 SAC-FOP / SAC-ZOP 之前把 MPCC 和可学参数固定下来。
+(1) 扫描软约束的线性松弛权重 z，选出合适的 z；(2) 把代价函数的各项权重挨个扫描，目的不是找各权重的最优值，而是说明
+圈时和哪些权重有关，作为选 (μ, q_c) 为可学参数的理由。结果按实测报告，选哪些参数由 Shuyan 决定。
+
+**Purpose.** Shuyan 2026-10-21: supplementary experiments for the Results chapter that fix the MPCC and its learnable
+parameters before SAC-FOP / SAC-ZOP. (1) Scan the linear slack weight z of the soft constraints and choose z; (2) scan each
+cost weight one at a time, not to find each optimum but to show which weights the lap time depends on, as the reason for
+learning (μ, q_c). Reported as measured; the choice of learnable parameters stays Shuyan's.
+
+**协议 Protocol.** `formal/mpcc_weight_screen/PROTOCOL.md`（正式圈之前写成 / written before any formal lap）。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 平台 Platform | §11 的平台（MPC 边界 0.10 m，smooth，SQP 200，精确 Hessian，平移热启动，N 20 / 2 s，控制步 0.1 s，5 个 0.02 s 子步，名义车）/ §11's platform |
+| 控制器 Controller | `ctrl_w.py`：p_global = (μ, q_c, q_l, k_D, k_δ)；阶段 q_c n² + q_l (s−θ)² + k_D·0.005 dD² + k_δ·0.025 dδ² − μ v_θ，终端 2 q_c n_N² + 2 q_l (s_N−θ_N)²；r_D = 0.005 k_D，r_δ = 0.025 k_δ；5 条软约束（a_long、a_lat、\|n\|、D、δ）线性松弛权重 z 编译进求解器（每个 z 一个库），二次 0.001；回退 = §11 的 ctrl.py 在同一 z、(μ 0.10, q_c 10) 重解 |
+| 名义权重 Nominal | μ 0.10、q_c 10、q_l 1、r_D 0.005、r_δ 0.025（leap-c MPCC 默认值 / leap-c defaults） |
+| 起点 Starts | seed 0 + 7000-7019（只扰动 n，同 §11）/ as §11 |
+| 判定 Rule | track_012；一个格子 20/20 验证圈在界内 = 合格，圈时 = 20 圈平均 / a cell is admissible if 20/20 inside; lap = mean of 20 |
+| A 部分 Part A | z ∈ 10^(k/2), k = −4…8（0.01 … 10 000，13 个；0.1 = leap-c 默认，100 = §11 起的平台）× (μ, q_c) ∈ {0.10, 0.20, 0.35, 0.60, 1.0, 2.0} × {1, 3.1623, 10, 30}（24 组，都在 §11 网格上）× 21 起点 = 6552 圈 |
+| z* 规则 Rule (pre-registered) | 从某个 z 起每个更大的网格 z 都满足：(a) 合格圈在控制时刻 \|a_lat\| ≤ 4.04；(b) 在 z 与 10 000 都合格的组合上平均圈时相差 ≤ 20 ms。z* ≤ 100 则平台保留 100，否则先报 Shuyan / z* ≤ 100 keeps 100, otherwise report to Shuyan first |
+| B 部分 Part B | 三个基点（z 100）：initial (0.10, 10)、middle (0.45, 10)、best (2.0, 12.5893)；μ、q_c、q_l、r_D、r_δ 逐个乘 10^(k/10)，k = −10…10（0.1 … 10 倍，21 个），其余不变；基点每个基点只跑一次；3 × 101 × 21 = 6363 圈 |
+| B 报告 Reported | 每个基点、每个权重：21 个倍数上的平均圈时与合格数曲线；合格倍数上的圈时跨度、相对基点的最大收益和最大损失、k −3…3 的局部斜率 d lap / d ln w、与 ln w 的 Spearman 相关；q_l 另报规划领先量与 2 s 规划进度；不设自动阈值 |
+
+### 13.1 开跑前检查 / Pre-launch checks (2026-10-21, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| z 100、名义 q_l/r_D/r_δ 对 §11 seed0 | (0.10, 10) 7.4590595049、(2.0, 12.5893) 5.2963032271、(0.35, 1) 5.6793194652 s，逐位相同 / bitwise (3/3) |
+| 松弛量下限 / slack floor | z 100 时不需要放松的约束松弛量停在 1.0e-4 = tau_min/(dt·z) = 1e-3/(0.1·100) |
+| 代价权重探测（seed 0，非正式）/ cost probe (seed 0, not formal) | (0.10, 10)：r_D ×0.1/×10 → 7.179/7.878 s，r_δ → 7.315/11.636 s，q_l → 7.448/7.456 s（名义 7.459）；(2.0, 12.59)：r_D → 5.204/5.588，r_δ → 5.271（出界）/5.326，q_l → 5.250（出界）/5.271（出界）（名义 5.296） |
+| z 探测（seed 0，非正式）/ z probe | (0.10, 10)/(2.0, 12.59)/(0.6, 1)：z 0.01 全出界（(0.10, 10) 控制时刻 \|a_lat\| 13.9）；0.1：7.286/出界（50 次求解失败）/出界；1：7.435/出界/出界；10：7.452/出界/出界；100：7.459/5.296/出界；1000：7.456/5.297/出界；10 000：7.453/5.328/5.685 界内 → 合格集合在 z > 100 时可能还在扩大 / the admissible set may still grow above 100 |
+| 内存 / memory | 一个进程重建 6 个 z 的求解器常驻 2.3 GB，不随重建增长；任务上限 4 GB / no growth per rebuild; 4 GB cap |
+| 运行器 / runner（ALLOW_DIRTY，临时输出，cost 0/2000，4 圈）| 正常，manifest finished；汇总与图在合成数据上正常 / runs; aggregate and figures checked on synthetic records |
+
+### 13.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 分片 Shards | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `reconcile` → `slack_*` → `cost_*` | `chain.sh`（unit `exp-wscreen-chain`），代码 `1158ad5`；gce-autostop IDLE_MIN 20；VM 对账 3/3 逐位相同 / code `1158ad5`; VM reconcile 3/3 bitwise | thesis-vm（16 核，单线程任务 / 16 cores, single-threaded jobs） | 1 + 16 + 16（轮转分片 / round robin） | 2026-10-21 15:12 | running |
+
+### 13.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 每圈记录 / lap records | VM `~/thesis/output/formal/mpcc_weight_screen/{reconcile,slack_shard*,cost_shard*}/`; pulled `gce_results/thesis-vm/formal/mpcc_weight_screen/` |
+| 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_weight_screen/summary/{summary.json, slack_cells.csv, cost_cells.csv, fig_slack_scan.png, fig_cost_scan.png}` |
+| 重新汇总 / re-analysis | `python -m formal.mpcc_weight_screen.screen --stage aggregate --root gce_results/thesis-vm/formal/mpcc_weight_screen` |
+
+### 13.4 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-21 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan / Claude |
