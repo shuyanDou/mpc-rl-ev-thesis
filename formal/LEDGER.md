@@ -1653,7 +1653,7 @@ and figure only; the thesis text is not changed.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `reconcile` → `run_shard*` | `chain.sh`（unit `exp-maptwoz-chain`），代码见提交 / code: see commit | thesis-vm（16 核 / 16 cores） | 2026-10-25 | running |
+| `reconcile` → `run_shard*` | `chain.sh`（unit `exp-maptwoz-chain`），代码 `446c859`；VM 对账 3/3 逐位相同；gce-autostop IDLE_MIN 20 / code `446c859`; VM reconcile 3/3 bitwise | thesis-vm（16 核 / 16 cores） | 2026-10-25 15:16 | running |
 
 ### 14.3 结果在哪里 / Where the results are
 
