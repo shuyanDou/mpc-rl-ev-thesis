@@ -24,6 +24,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
 | 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
 | 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
+| 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 2026-10-25 在 thesis-vm 运行中 / running on thesis-vm | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
 
 ---
 
@@ -1613,3 +1614,58 @@ q_l included, makes some starts exit, so no local slope exists there.
 |---|---|---|
 | 2026-10-21 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan / Claude |
 | 2026-10-21 | 运行完成并汇总；z* = 10 000 > 100，按协议先报 Shuyan / runs finished and aggregated; z* = 10 000 > 100, reported to Shuyan per protocol | 结果 / result |
+
+---
+
+## 14. MPCC 常数 (μ, q_c) 二维图：五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC constant (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid (`formal/mpcc_mu_qc_map_two_z/`)
+
+**目的。** Shuyan 2026-10-25：论文里删去"只在赛道约束 |n| 上用 z = 100"（§9）这个对比点；二维图的 (a) 换成五条软约束都用 leap-c 默认 z = 0.1
+的结果，(b) 是五条都用 z = 100，(c) 是 (b) 中 20/20 合格组合的平均圈时；三张图用同一条均匀的 μ 轴，0.10 到 2.00、步长 0.05，不留未评估的区域；
+热图画法和其他配置与之前（§11）相同。只做实验和画图，不改论文文本。
+
+**Purpose.** Shuyan 2026-10-25: the comparison with z = 100 on |n| alone (§9) leaves the thesis; panel (a) of the map figure becomes the
+map with the leap-c default z = 0.1 on all five soft constraints, (b) z = 100 on all five, (c) the mean lap of the pairs admissible in (b);
+one uniform μ axis 0.10–2.00 in steps of 0.05, nothing unevaluated; heat-map style and every other setting as before (§11). Experiment
+and figure only; the thesis text is not changed.
+
+**协议 Protocol.** `formal/mpcc_mu_qc_map_two_z/PROTOCOL.md`（正式圈之前写成 / written before any formal lap）。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 控制器 Controller | §11 的 `ctrl.py` 不变：`Z100Planner(mu, slack_l1=z)`（MPC 边界 0.10 m，smooth，SQP 200，精确 Hessian，平移热启动；μ 编译进求解器，q_c 为运行时参数）；回退 = 同一 z 下 (μ 0.10, q_c 10) 重解 / §11's ctrl.py unchanged; fallback on the same z |
+| z | 0.1、100，五条软约束（a_long、a_lat、\|n\|、D、δ）相同；二次 0.001 / same on all five; quadratic 0.001 |
+| μ | 0.10, 0.15, …, 2.00（39 个 / 39 values） |
+| q_c | §11 的 16 个（10^(k/10), k = 0…14，以及 30）/ §11's 16 values |
+| 起点 Starts | seed 0 + 7000–7019（只扰动 n，同 §11）/ as §11 |
+| 判定 Rule | track_012；20/20 验证圈在界内 = 合格 / admissible = 20/20 inside |
+| 圈数 Laps | 2 × 39 × 16 × 21 = 26 208（+ 3 对账 / reconcile） |
+| 分工 Work split | 78 个 (z, μ) 块，每块 16 q_c × 21 起点；16 个进程从共享 claims 目录按"最重先领"取块 / 78 (z, μ) blocks claimed from a shared directory, heaviest first |
+
+### 14.1 开跑前检查 / Pre-launch checks (2026-10-25, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| z = 100 seed0 对 §11 / vs §11 | (0.10, 10) 7.4590595049、(2.0, 12.5893) 5.2963032271、(0.35, 1) 5.6793194652 s，逐位相同 / bitwise (3/3) |
+| 任务队列小运行 / claim-queue run（ALLOW_DIRTY，临时输出，2 块 × 1 q_c × 2 起点） | 正常，manifest finished；z 0.1、μ 2.0 每圈 60–77 s、求解失败 53–58 次 / works; z 0.1 at μ 2.0 60–77 s per lap |
+| 估计 / estimate | z = 0.1 约 107 核小时，z = 100 约 16 核小时，16 核约 7.7 h / ~7.7 h on 16 cores |
+
+### 14.2 运行 / Runs
+
+| 阶段 Stage | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|
+| `reconcile` → `run_shard*` | `chain.sh`（unit `exp-maptwoz-chain`），代码见提交 / code: see commit | thesis-vm（16 核 / 16 cores） | 2026-10-25 | running |
+
+### 14.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 每圈记录 / lap records | VM `~/thesis/output/formal/mpcc_mu_qc_map_two_z/{reconcile,run_shard*}/`; pulled `gce_results/thesis-vm/formal/mpcc_mu_qc_map_two_z/` |
+| 汇总 / summary | `gce_results/thesis-vm/formal/mpcc_mu_qc_map_two_z/summary/{summary.json, pairs.csv}` |
+| 图 / figure | `thesis-paper/figure/results/fig_weight_maps_two_z.pdf`（`make_two_z_map_figure.py`） |
+| 重新汇总 / re-analysis | `python -m formal.mpcc_mu_qc_map_two_z.map2 --stage aggregate --root gce_results/thesis-vm/formal/mpcc_mu_qc_map_two_z` |
+
+### 14.4 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-25 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan / Claude |
