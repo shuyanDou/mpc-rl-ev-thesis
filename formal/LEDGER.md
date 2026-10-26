@@ -1733,3 +1733,23 @@ whether and how `fig:r_schedule` and `fig:r_learning` change.
 | 分析脚本自检 / analysis script self-check | 旧运行与自身对比：11 个检查点 220/220 圈、618/618 训练回合逐位相同；summary 在旧 50k 检查点上给出 μ 近下/上界 8.7 %/6.7 %、q_c 24.3 %/25.8 %、μ < 0.12 23.4 %、q_c < 1.2 27.6 %、q_c > 25 26.2 %、高 μ 低 q_c 7.2 %、曲率相关 +0.042/−0.142、s 4.0-4.5 m 中位数 0.795/1.961，与论文 6.4 一致 / matches Results 6.4 |
 | 冒烟 smoke（每圈常数 SAC-FOP，800 步，`ALLOW_DIRTY`，scratchpad 输出，4 线程）/ per-lap SAC-FOP, 800 steps | finished；第 0 步验证 20/20、7.452 s，20 圈与 VM 上 `fop_state_seed0`、`zop_global_seed0` 的第 0 步逐位相同 / step 0 bitwise = VM step 0 of both §12 runs；150 次 critic、12 次 actor 更新；第 800 步 20/20、7.446 s、(μ 0.100, q_c 9.82)，5 圈有回退 / 5 laps with fallback；笔记本 0.80 s/步 / laptop 0.80 s per step |
 
+
+### 15.2 运行 / Runs
+
+| 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `fop_state_seed0_100k`, `fop_global_seed0_100k` | `launch_fop100k.sh`（两个同时，各 4 个批量线程，MemoryMax 8G）；gce-autostop IDLE_MIN 20 / both at once, 4 batch threads each | thesis-vm（t2d-standard-16，AMD EPYC 7B13）| `1a1ecbb`（推送 / pushed 01:15 UTC） | 2026-10-26 01:16 | running；第 0 步验证两者都 20/20、7.452 s，与 `fop_state_seed0` 第 0 步 20/20 圈逐位相同 / step 0: both 20/20, 7.452 s, 20/20 laps bitwise = `fop_state_seed0` step 0 |
+
+### 15.3 结果在哪里 / Where the results are
+
+| 内容 Content | 位置 Location |
+|---|---|
+| 运行目录 / run directories | VM `~/thesis/output/formal/mpcc_two_param/fop_{state,global}_seed0_100k/`；取回后 / pulled `gce_results/thesis-vm/formal/mpcc_two_param/`（`gce/pull_results.sh --formal mpcc_two_param`） |
+| 对账 / reconcile | `python -m formal.mpcc_two_param.fop100k --stage compare --root gce_results/thesis-vm/formal/mpcc_two_param` → `summary/fop100k_compare.json` |
+| 汇总 / summary | `python -m formal.mpcc_two_param.fop100k --stage summary --root gce_results/thesis-vm/formal/mpcc_two_param` → `summary/fop100k_summary.json` |
+
+### 15.4 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-10-26 | 协议补充写成（任何一步之前）；启动 / protocol supplement before any step; launched | Shuyan / Claude |
