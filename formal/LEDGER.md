@@ -1738,7 +1738,7 @@ whether and how `fig:r_schedule` and `fig:r_learning` change.
 
 | 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `fop_state_seed0_100k`, `fop_global_seed0_100k` | `launch_fop100k.sh`（两个同时，各 4 个批量线程，MemoryMax 8G）；gce-autostop IDLE_MIN 20 / both at once, 4 batch threads each | thesis-vm（t2d-standard-16，AMD EPYC 7B13）| `1a1ecbb`（推送 / pushed 01:15 UTC） | 2026-10-26 01:16 | running；第 0 步验证两者都 20/20、7.452 s，与 `fop_state_seed0` 第 0 步 20/20 圈逐位相同 / step 0: both 20/20, 7.452 s, 20/20 laps bitwise = `fop_state_seed0` step 0 |
+| `fop_state_seed0_100k`, `fop_global_seed0_100k` | `launch_fop100k.sh`（两个同时，各 4 个批量线程，MemoryMax 8G）；gce-autostop IDLE_MIN 20 / both at once, 4 batch threads each | thesis-vm（t2d-standard-16，AMD EPYC 7B13）| `1a1ecbb`（推送 / pushed 01:15 UTC） | 2026-10-26 01:16 | running；第 0 步验证两者都 20/20、7.452 s，与 `fop_state_seed0` 第 0 步 20/20 圈逐位相同 / step 0: both 20/20, 7.452 s, 20/20 laps bitwise = `fop_state_seed0` step 0；第 5000 步：随状态运行 20/20 圈、前 57/57 个训练回合与 `fop_state_seed0` 逐位相同 / step 5000: state run 20/20 laps and 57/57 training episodes bitwise = `fop_state_seed0`；每圈常数 20/20、7.314 s、(0.093, 5.52)；速度 0.53 s/步，预计 ~16:00 UTC 结束 / 0.53 s per step, ETA ~16:00 UTC |
 
 ### 15.3 结果在哪里 / Where the results are
 
