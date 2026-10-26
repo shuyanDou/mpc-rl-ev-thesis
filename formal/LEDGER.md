@@ -25,7 +25,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
 | 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
 | 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
-| 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 运行中 / running | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
+| 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
 
 ---
 
@@ -1738,7 +1738,7 @@ whether and how `fig:r_schedule` and `fig:r_learning` change.
 
 | 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `fop_state_seed0_100k`, `fop_global_seed0_100k` | `launch_fop100k.sh`（两个同时，各 4 个批量线程，MemoryMax 8G）；gce-autostop IDLE_MIN 20 / both at once, 4 batch threads each | thesis-vm（t2d-standard-16，AMD EPYC 7B13）| `1a1ecbb`（推送 / pushed 01:15 UTC） | 2026-10-26 01:16 | running；第 0 步验证两者都 20/20、7.452 s，与 `fop_state_seed0` 第 0 步 20/20 圈逐位相同 / step 0: both 20/20, 7.452 s, 20/20 laps bitwise = `fop_state_seed0` step 0；第 5000 步：随状态运行 20/20 圈、前 57/57 个训练回合与 `fop_state_seed0` 逐位相同 / step 5000: state run 20/20 laps and 57/57 training episodes bitwise = `fop_state_seed0`；每圈常数 20/20、7.314 s、(0.093, 5.52)；速度 0.53 s/步，预计 ~16:00 UTC 结束 / 0.53 s per step, ETA ~16:00 UTC |
+| `fop_state_seed0_100k`, `fop_global_seed0_100k` | `launch_fop100k.sh`（两个同时，各 4 个批量线程，MemoryMax 8G）；gce-autostop IDLE_MIN 20 / both at once, 4 batch threads each | thesis-vm（t2d-standard-16，AMD EPYC 7B13）| `1a1ecbb`（推送 / pushed 01:15 UTC） | 2026-10-26 01:16 | running；第 0 步验证两者都 20/20、7.452 s，与 `fop_state_seed0` 第 0 步 20/20 圈逐位相同 / step 0: both 20/20, 7.452 s, 20/20 laps bitwise = `fop_state_seed0` step 0；第 5000 步：随状态运行 20/20 圈、前 57/57 个训练回合与 `fop_state_seed0` 逐位相同 / step 5000: state run 20/20 laps and 57/57 training episodes bitwise = `fop_state_seed0`；每圈常数 20/20、7.314 s、(0.093, 5.52)；速度 0.53 s/步，预计 ~16:00 UTC 结束 / 0.53 s per step, ETA ~16:00 UTC；每圈常数 14:51 UTC finished（48 924 s，0.489 s/步），随状态 17:32 UTC finished（58 562 s，0.586 s/步）；两次取回（16:4x、17:33 UTC），17:33 UTC 确认无 exp-* 后关机 / per-lap finished 14:51, state 17:32; pulled; VM stopped 17:33 after checking no exp-* unit |
 
 ### 15.3 结果在哪里 / Where the results are
 
@@ -1748,8 +1748,47 @@ whether and how `fig:r_schedule` and `fig:r_learning` change.
 | 对账 / reconcile | `python -m formal.mpcc_two_param.fop100k --stage compare --root gce_results/thesis-vm/formal/mpcc_two_param` → `summary/fop100k_compare.json` |
 | 汇总 / summary | `python -m formal.mpcc_two_param.fop100k --stage summary --root gce_results/thesis-vm/formal/mpcc_two_param` → `summary/fop100k_summary.json` |
 
+### 15.3b 主要结果 / Headline results (last checkpoint 100 000, 20 validation starts, seed 0)
+
+**对账 Reconcile.** `fop_state_seed0_100k` 的前 5 万步与 `fop_state_seed0` 完全相同：11 个检查点 220/220 圈逐位相同，618/618 个训练回合逐位相同 →
+论文现用的 5 万步数字就是这个 10 万步运行的第 5 万步检查点 / the first 50 000 steps repeat `fop_state_seed0` bitwise (220/220 laps,
+618/618 episodes): the thesis's 50 000-step numbers are this run's 50 000-step checkpoint.
+
+| 指标 Measure | SAC-FOP 随状态 50k（论文现用）/ state, 50k | SAC-FOP 随状态 100k / state, 100k | SAC-FOP 每圈常数 100k / per-lap, 100k |
+|---|---|---|---|
+| 界内 Inside | 14/20 | 20/20 | 20/20 |
+| 平均圈时 Mean lap | 6.267 s | 6.172 s（6.122–6.383）| 7.477 s（初值 7.452 / initial 7.452）|
+| 几何平均 μ / q_c | 0.338 / 4.28 | 0.184 / 1.58 | 0.133 / 27.9 |
+| spread ln μ / ln q_c（相关 corr）| 2.67 / 3.33（0.97 / 0.93）| 2.40 / 1.53（1.00 / 1.00）| — |
+| 随位置变化判据 Position test | 两者 / both | 两者 / both | — |
+| μ 近下/上界 near lower/upper（ln 的 5 %）| 8.7 % / 6.7 % | 23.1 % / 0 % | 0 / 0 |
+| q_c 近下/上界 near lower/upper | 24.3 % / 25.8 % | 60.1 % / 0 % | 0 / 100 % |
+| μ > 1 且 q_c < 2 / high-μ low-q_c corner | 7.2 % | 3.9 % | 0 |
+| 平均曲线与 \|κ\| 相关 ln μ / ln q_c | +0.04 / −0.14 | +0.49 / +0.39 | — |
+| 弯道 / 直道几何平均（\|κ\| > 0.5）μ, q_c corner / straight | (0.40, 3.2) / (0.37, 4.5) | (0.26, 1.85) / (0.12, 1.19) | 常数 / constant |
+| 有回退的圈 Laps with fallback | 12 | 1 | 1 |
+| 训练回合 / 出界 Training episodes / exits | 618 / 31 | 1268 / 101 | 1057 / 0 |
+
+**各检查点 Checkpoints.** 随状态 / state（界内, 圈时 / inside, lap）：55k 19, 6.360；60k 18, 6.535；65k 20, 6.258；70k 20, 6.291；75k 20, 6.443；80k 20, 6.168；
+85k 20, 6.011；90k 20, 6.107；95k 20, 6.325；100k 20, 6.172（65k 起每次 20/20，q_c 1.6–2.2，μ 0.13–0.25）。每圈常数 / per-lap：每个检查点 20/20；
+5k (0.093, 5.52) 7.314 s，之后 q_c 升到 ~27、μ 降到 0.086（25k 7.868 s），再缓慢回升到 100k (0.133, 27.9) 7.477 s。
+
+**中文。** 随状态 SAC-FOP 加长到 10 万步后，6.5 万步起每次验证 20/20 在界内，但平均圈时在 6.01–6.44 s 之间来回（100k 为 6.172 s），没有向 SAC-ZOP
+的 5.274 s 靠近；权重不再在 box 两端之间切换，而是压到下端：q_c 在 60 % 的控制步落在下界 5 % 以内、几何平均 1.58，μ 0.18，从不靠近上界；
+平均曲线与曲率正相关（弯道 μ、q_c 比直道高），与 SAC-ZOP 的负相关（弯道降 q_c）方向相反。每圈常数 SAC-FOP 10 万步没有变快：q_c 推到 ~28
+（上界附近）、μ 停在 0.09–0.13，与二维图上变快的方向相反，最后 7.477 s 比初值慢 25 ms；同设置的每圈常数 SAC-ZOP 为 5.282 s。一个 seed。
+**English.** Extended to 100 000 steps, the state-dependent SAC-FOP keeps all 20 laps inside from 65 000 steps on, but its mean lap
+oscillates between 6.01 and 6.44 s (6.172 s at 100 000) without approaching SAC-ZOP's 5.274 s; the weights no longer switch between the
+box ends but sit at the lower end (q_c within 5 % of its lower bound in 60 % of the control steps, geometric means μ 0.18, q_c 1.58,
+never near an upper bound); the mean profile correlates positively with the curvature (higher μ and q_c in corners), the opposite
+sign to SAC-ZOP's. The per-lap SAC-FOP does not get faster in 100 000 steps: it drives q_c to ~28 near its upper bound and keeps μ at
+0.09–0.13, against the direction in which the map gets faster, ending at 7.477 s, 25 ms slower than the initial pair (per-lap SAC-ZOP
+5.282 s). One seed each.
+Data / 数据：`gce_results/thesis-vm/formal/mpcc_two_param/fop_{state,global}_seed0_100k/`（含 ckpts / with ckpts），`summary/fop100k_{compare,summary}.json`。
+
 ### 15.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-26 | 协议补充写成（任何一步之前）；启动 / protocol supplement before any step; launched | Shuyan / Claude |
+| 2026-10-26 | 两个运行完成、取回、对账（前 5 万步逐位相同）、汇总；VM 已关 / both finished, pulled, reconciled (first 50k bitwise), aggregated; VM stopped | 结果 / result |
