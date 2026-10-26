@@ -24,7 +24,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 11 | MPCC 常数 (μ, q_c) 二维图，所有软约束线性罚款 100 / MPCC (μ, q_c) map, all soft-constraint linear slack weights 100 | `formal/mpcc_mu_qc_map_z100/` | 完成并已分析 / finished and analysed | Results §6.1-6.2 `sec:r_platform`, `sec:r_structure` |
 | 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
 | 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
-| 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 2026-10-25 在 thesis-vm 运行中 / running on thesis-vm | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
+| 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
 
 ---
 
@@ -1653,7 +1653,7 @@ and figure only; the thesis text is not changed.
 
 | 阶段 Stage | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `reconcile` → `run_shard*` | `chain.sh`（unit `exp-maptwoz-chain`），代码 `446c859`；VM 对账 3/3 逐位相同；gce-autostop IDLE_MIN 20 / code `446c859`; VM reconcile 3/3 bitwise | thesis-vm（16 核 / 16 cores） | 2026-10-25 15:16 | running |
+| `reconcile` → `run_shard*` | `chain.sh`（unit `exp-maptwoz-chain`），代码 `446c859`；VM 对账 3/3 逐位相同；gce-autostop IDLE_MIN 20 / code `446c859`; VM reconcile 3/3 bitwise | thesis-vm（16 核 / 16 cores） | 2026-10-25 15:16 | finished 23:18（16/16 分片 finished，26 208 圈，78 块）；23:37 空闲自动关机；10-26 00:4x 开机取回并关机（监视脚本 19:46 因 ssh 连续失败提前退出，不影响运行）/ finished 23:18 (16/16, 26 208 laps); auto-stopped 23:37; pulled 10-26 and stopped |
 
 ### 14.3 结果在哪里 / Where the results are
 
@@ -1664,8 +1664,36 @@ and figure only; the thesis text is not changed.
 | 图 / figure | `thesis-paper/figure/results/fig_weight_maps_two_z.pdf`（`make_two_z_map_figure.py`） |
 | 重新汇总 / re-analysis | `python -m formal.mpcc_mu_qc_map_two_z.map2 --stage aggregate --root gce_results/thesis-vm/formal/mpcc_mu_qc_map_two_z` |
 
+### 14.3b 主要结果 / Headline results
+
+**对账 Reconcile.** seed0 3/3 逐位相同（笔记本与 VM）；与 §11 重合的 16 个 μ 值上 z = 100 的 5376 圈中 5375 圈逐位相同，唯一不同的一圈是
+(0.6, 1) 起点 7001（在合格边界 0.35 之外；两次都在界内，5.454 对 5.892 s）/ 5375 of 5376 shared z = 100 laps bitwise = §11; the one
+difference is at (0.6, 1), start 7001, outside the admissible boundary.
+
+| 指标 Measure | z = 0.1（五条都用）| z = 100（五条都用）|
+|---|---|---|
+| 合格组合 Admissible pairs (of 624) | 15 | 366 |
+| 连续区域 / 孤立 Contiguous / isolated | 13 / 2 | 291 / 75 |
+| 不合格组合中 0/20 的 / 部分合格 Non-admissible 0/20 / partial | 139 / 470（0–19 圈）| 0 / 258（5–19 圈）|
+| μ ≤ 0.35 的组合合格 Pairs with μ ≤ 0.35 admissible | 13 of 96 | 96 of 96 |
+| 界内验证圈 / 出界 Inside / exit laps (of 12 480) | 3634 / 8846 | 11 039 / 1441 |
+| 界内圈中控制时刻 \|a_lat\| > 4 Inside laps with \|a_lat\| > 4 at a control instant | 3214（88 %），最大 15.7 | 0，最大 3.999 |
+| 每圈求解失败 Failed solves per lap | 32.1 | 0.30 |
+| 连续区域上限（q_c = 1, 2, 10, 30）Contiguous ceiling | 无（q_c < 10）, —, 0.10, 0.25 | 0.35, 0.40, 1.25, 2.0 |
+| 最快合格组合 Fastest admissible pair | (1.05, 30) 6.659 s（\|a_lat\| 10.1）| (1.85, 25.12) 5.281 s（std 2 ms）|
+
+**中文。** z = 0.1 时 624 个组合只有 15 个合格（13 个在 μ ≤ 0.25、q_c ≥ 10 的一小块），139 个组合 20 圈全部出界，界内圈中 88 % 在控制时刻横向加速度超过
+4 m/s²；z = 100 时 366 个合格，没有一个组合 20 圈全出界，界内圈没有一圈超限。z = 100 的连续合格上限：q_c 1 为 0.35，1.26-3.16 为 0.40，3.98-5.01
+为 0.55，6.31 为 0.65，7.94 为 1.35，10 为 1.25，12.6 为 1.7，15.8 为 1.45，20 为 1.5，25.1 和 30 为 2.0；μ 网格比 §11 细（0.05），高 μ 处多出
+75 个孤立合格组合（§11 为 13）。新的最快组合 (1.85, 25.12) 5.281 s 比 §11 的 (2.0, 12.59) 5.297 s 快 16 ms（后者在新图中排第 10）。
+**English.** At z = 0.1 only 15 of 624 pairs are admissible (13 in a patch μ ≤ 0.25, q_c ≥ 10), 139 pairs lose all 20 laps and 88 % of
+the inside laps exceed |a_lat| 4 m/s² at a control instant; at z = 100, 366 are admissible, no pair loses all 20, and no inside lap
+exceeds the limit. Contiguous ceilings at z = 100 as listed; the finer μ grid shows 75 isolated admissible pairs at high μ (13 in §11).
+The new fastest pair (1.85, 25.12), 5.281 s, is 16 ms faster than §11's (2.0, 12.59), 5.297 s (10th in the new map).
+
 ### 14.4 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-10-25 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan / Claude |
+| 2026-10-26 | 运行完成、取回、汇总、出图；VM 已关 / finished, pulled, aggregated, figure drawn; VM stopped | 结果 / result |
