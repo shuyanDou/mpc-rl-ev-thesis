@@ -73,6 +73,44 @@ parameter in this box, stop and write the thesis with μ alone.
 thesis-vm, `launch.sh`; the VM is stopped afterwards only if no other session's `exp-*` unit is
 active.
 
+## Supplement 2026-10-26: SAC-FOP to 100 000 steps
+
+Written before any step of these runs. Shuyan 2026-10-26, while writing the SAC-FOP part of
+Results 6.3-6.4: (1) the state-dependent SAC-FOP run again with everything as above except
+100 000 training steps, to see whether longer training improves it; (2) the per-lap SAC-FOP actor
+(one (μ, q_c) per lap, as the per-lap SAC-ZOP actor), also 100 000 steps, everything else as
+above. No figures first; from the numbers she decides whether `fig:r_schedule` and
+`fig:r_learning` change.
+
+| Run | Algo / actor | Seed | Steps | Threads | Differs from the 50 000-step runs in |
+|---|---|---|---|---|---|
+| `fop_state_seed0_100k` | SAC-FOP, state | 0 | 100 000 | 4 | steps only |
+| `fop_global_seed0_100k` | SAC-FOP, per-lap (latched per episode, lr_π 1e-3 as the per-lap SAC-ZOP actor) | 0 | 100 000 | 4 | new arm |
+
+Platform, box, anchor (0.10, 10), reward, training starts, validation (20 n-only starts every
+5 000 steps, 21 validations), checkpoints (all) and the position-dependence test are those above;
+the code is `train2.py` / `ctrl2.py` unchanged (no shared module has changed since `5045be1`).
+Launcher `launch_fop100k.sh`; both runs at once on thesis-vm (t2d-standard-16, as the 50 000-step
+runs), about 0.58 s per step, about 16 h.
+
+**Reconcile.** `train_steps` only ends the training loop (`leap_c/trainer.py`), so with the same
+seed, code and machine type the first 50 000 steps of `fop_state_seed0_100k` must repeat
+`fop_state_seed0`: every lap of validations 0-50 000 and every row of `train_episode_log.csv`
+(wall clock aside) bitwise (`fop100k.py --stage compare`). If they do not, the first differing
+checkpoint is reported, the 100 000-step run still stands as its own run, and Shuyan is told that
+the 50 000-step numbers in the thesis then come from a different run.
+
+**Reported (no figure; `fop100k.py --stage summary`).** Per checkpoint: laps inside (`track_012`),
+mean lap over them, lap geometric means of μ and q_c, spread and repeatability of ln μ and ln q_c,
+fallback laps, exit positions. At the last checkpoint, the statistics of LEDGER 12.3b with the same
+definitions: fractions over every control step (run-up included) of μ and q_c within 5 % of the
+box in ln, μ < 0.12, q_c < 1.2, q_c > 25, μ > 1 with q_c < 2; correlation of the mean profile with
+|κ|; medians in s 4.0-4.5 m; for the per-lap actor its (μ, q_c) per lap. The reported checkpoint is
+the last one (100 000), as for every learner of this protocol; the other checkpoints are listed,
+not selected from. Comparisons: the 50 000-step SAC-FOP (6.267 s, 14/20), the SAC-ZOP actors
+(5.274 / 5.282 s), the initial pair (7.452 s) and the map's best constant (5.297 s, §11; the finer
+§14 map has (1.85, 25.12) 5.281 s). One seed each: a trend.
+
 ## Changes
 
 | Date | Change | By |
@@ -80,3 +118,4 @@ active.
 | 2026-10-19 | Protocol written before any formal step | Shuyan / Claude |
 | 2026-10-19 | One seed per arm instead of three, before any formal step | Shuyan |
 | 2026-10-19 | μ box lower end 0.10 → 0.08, before any formal step: in the laptop smoke the anchor 0.10 on the box edge made the alignment's atanh infinite, the policy emitted NaN for ln μ and the fallback drove every lap; the alignment now refuses an anchor on the padded edge | Claude |
+| 2026-10-26 | Supplement: SAC-FOP state actor to 100 000 steps and the per-lap SAC-FOP actor (100 000 steps), before any step of these runs; analysis script `fop100k.py` | Shuyan / Claude |

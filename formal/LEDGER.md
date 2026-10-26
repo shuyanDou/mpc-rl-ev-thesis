@@ -25,6 +25,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 12 | MPCC 同时学 (μ, q_c)：SAC-FOP / SAC-ZOP，名义车 / MPCC learning (μ, q_c) with SAC-FOP / SAC-ZOP, nominal car | `formal/mpcc_two_param/` | 完成并已分析 / finished and analysed (SAC-FOP 08:23 UTC) | Results §6.3-6.4 `sec:r_learning`, `sec:r_schedule`; Discussion §7.4 `sec:d_critic` |
 | 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
 | 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
+| 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 运行中 / running | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
 
 ---
 
@@ -1697,3 +1698,38 @@ The new fastest pair (1.85, 25.12), 5.281 s, is 16 ms faster than §11's (2.0, 1
 |---|---|---|
 | 2026-10-25 | 协议写成（正式圈之前）/ protocol written before any formal lap | Shuyan / Claude |
 | 2026-10-26 | 运行完成、取回、汇总、出图；VM 已关 / finished, pulled, aggregated, figure drawn; VM stopped | 结果 / result |
+
+---
+
+## 15. MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor (`formal/mpcc_two_param/`, supplement)
+
+**目的。** Shuyan 2026-10-26（写 Results 6.3-6.4 的 SAC-FOP 部分时）：(1) 随状态的 SAC-FOP 其余配置与 §12 完全相同，只把训练步数加长到 10 万步，
+看更长的训练能不能改善它；(2) 补一个每圈一组常数 (μ, q_c) 的 SAC-FOP（同 §12 的每圈常数 SAC-ZOP actor），10 万步，其余配置与 §12 相同。
+先不画图；看了数字再决定 `fig:r_schedule` 和 `fig:r_learning` 改不改、怎么改。
+
+**Purpose.** Shuyan 2026-10-26, while writing the SAC-FOP part of Results 6.3-6.4: (1) the state-dependent SAC-FOP with everything as
+in §12 except 100 000 training steps, to see whether longer training improves it; (2) the per-lap SAC-FOP actor (one constant (μ, q_c)
+per lap, as §12's per-lap SAC-ZOP actor), 100 000 steps, everything else as in §12. No figures first; from the numbers she decides
+whether and how `fig:r_schedule` and `fig:r_learning` change.
+
+**协议 Protocol.** `formal/mpcc_two_param/PROTOCOL.md`，"Supplement 2026-10-26" 一节（任何一步之前写成 / written before any step）。
+分析脚本 / analysis script `formal/mpcc_two_param/fop100k.py`（`--stage compare`、`--stage summary`）；启动 / launcher `launch_fop100k.sh`。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 平台、参数、box、初值 Platform, parameters, box, anchor | 同 §12：五条软约束 z = 100，MPC 边界 0.10 m，smooth，SQP 200；p = (ln μ, ln q_c)，μ ∈ [0.08, 2.0]、q_c ∈ [1, 30]；初值 (0.10, 10) / as §12 |
+| 训练器 Trainer | §12 的 SAC-FOP（exp12 trainer，不带成对损失，熵在 z）；γ 0.995、τ 0.02、batch 64、buffer 40 000、lr_q 3e-4、lr_α 3e-4、α₀ 0.05、目标熵 −2 / as §12 |
+| 运行 Runs | `fop_state_seed0_100k`：随状态 actor（MLP 3 × 256，lr_π 1e-4）；`fop_global_seed0_100k`：每圈常数 actor（4 个标量，每回合锁定一次抽样，lr_π 1e-3，同每圈常数 SAC-ZOP）/ state actor; per-lap actor |
+| 步数 Steps | 100 000（§12 为 50 000）；seed 0；4 个批量线程 / 4 batch-solver threads |
+| 起点、验证 Starts, validation | 同 §12：训练只扰动 n（U[−0.02, 0.02] m）；验证 7000-7019，每 5000 步一次（共 21 次），track_012 / as §12 |
+| 报告 Reported | 最后一个检查点（100 000）；其余检查点只列出不挑选；12.3b 的统计量按同样定义（`fop100k.py` 在 50k 旧运行上逐个复现了论文 6.4 的数字）/ last checkpoint; 12.3b statistics with the same definitions (the script reproduces Results 6.4's numbers on the 50k run) |
+| 对账 Reconcile | 同 seed、同代码、同机型 → `fop_state_seed0_100k` 前 5 万步应与 `fop_state_seed0` 逐位相同（验证 0-50 000 每圈、`train_episode_log.csv` 每行）/ first 50 000 steps must repeat `fop_state_seed0` bitwise |
+
+### 15.1 开跑前检查 / Pre-launch checks (2026-10-26, laptop)
+
+| 检查 Check | 结果 Result |
+|---|---|
+| 共享代码 / shared code | `git diff 5045be1 HEAD` 只新增 §13、§14 的文件夹，`train2.py`、`ctrl2.py`、train3、exp12、leap-c 均未改；`train_steps` 只决定何时停止（`leap_c/trainer.py:226`）/ only new folders since `5045be1`; train_steps only ends the loop |
+| 分析脚本自检 / analysis script self-check | 旧运行与自身对比：11 个检查点 220/220 圈、618/618 训练回合逐位相同；summary 在旧 50k 检查点上给出 μ 近下/上界 8.7 %/6.7 %、q_c 24.3 %/25.8 %、μ < 0.12 23.4 %、q_c < 1.2 27.6 %、q_c > 25 26.2 %、高 μ 低 q_c 7.2 %、曲率相关 +0.042/−0.142、s 4.0-4.5 m 中位数 0.795/1.961，与论文 6.4 一致 / matches Results 6.4 |
+| 冒烟 smoke（每圈常数 SAC-FOP，800 步，`ALLOW_DIRTY`，scratchpad 输出，4 线程）/ per-lap SAC-FOP, 800 steps | finished；第 0 步验证 20/20、7.452 s，20 圈与 VM 上 `fop_state_seed0`、`zop_global_seed0` 的第 0 步逐位相同 / step 0 bitwise = VM step 0 of both §12 runs；150 次 critic、12 次 actor 更新；第 800 步 20/20、7.446 s、(μ 0.100, q_c 9.82)，5 圈有回退 / 5 laps with fallback；笔记本 0.80 s/步 / laptop 0.80 s per step |
+
