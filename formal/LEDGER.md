@@ -1909,7 +1909,7 @@ checkpoint, the map's 12 fastest admissible constants and the initial pair are n
 
 | 运行 Run | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `test60_plan` → `test60_reconcile` → `test60_shard*` → `test60_aggregate` | `chain_test60.sh`（unit `exp-test60-chain`），16 个单线程分片 / 16 single-threaded shards | thesis-vm | （待填 / tbd） | planned |
+| `test60_plan` → `test60_reconcile` → `test60_shard*` → `test60_aggregate` | `chain_test60.sh`（unit `exp-test60-chain`，日志 `test60_chain.log`），16 个单线程分片；新文件 scp 后 sha256 与分支 `5191bbc` 相同 / 16 single-threaded shards; copied files sha256 = branch `5191bbc` | thesis-vm | 2026-11-20 18:35:20 | running；18:32 的第一次启动什么也没跑（`systemd-run` 的任务从家目录开始，相对路径失效，与 10-13 同一问题），改用绝对路径重启。plan 选出的检查点与笔记本预览相同（ZOP 随状态 45k / 15k / 15k，每圈 50k / 40k / 25k；FOP 随状态 5 万预算 10k / 50k / 45k、10 万预算 85k / 85k / 100k；FOP 每圈 5k / 5k / 5k 与 5k / 5k / 100k）；TOP12 在 VM 上没有可核对的 `summary/pairs.csv`，笔记本上用同一份 §14 数据核对过，相同。对账 18:37:51 7/7 逐位相同（含笔记本上对不上的 fop_state_seed0_100k@5 万）/ first launch at 18:32 ran nothing (relative paths under systemd-run), relaunched with absolute paths; reconcile 7/7 bitwise on the VM |
 
 ### 17.2 改动记录 / Change log
 
@@ -1947,7 +1947,7 @@ Three kinds, one parameter at a time (Shuyan's choice): steering gain C2, motor 
 
 | 运行 Run | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `reconcile` → `coarse_shard*` → `refine_plan` → `refine_shard*` → `select` → `test_shard*` → `aggregate` | `chain.sh`（unit `exp-mismatch-chain`，等 `exp-test60-chain` 结束后开始），16 个单线程分片 / starts after the test60 chain | thesis-vm | （待填 / tbd） | planned |
+| `reconcile` → `coarse_shard*` → `refine_plan` → `refine_shard*` → `select` → `test_shard*` → `aggregate` | `chain.sh`（unit `exp-mismatch-chain`，日志 `chain.log`，等 `exp-test60-chain` 结束后开始），16 个单线程分片 / starts after the test60 chain | thesis-vm | unit 2026-11-20 18:35（排队 / queued） | waiting for the test60 chain |
 
 ### 18.2 改动记录 / Change log
 
