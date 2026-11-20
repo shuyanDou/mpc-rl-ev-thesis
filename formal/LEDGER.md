@@ -26,7 +26,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
 | 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
 | 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
-| 16 | MPCC 四个学习器的 seed 1、2 / seeds 1 and 2 of the four MPCC learners | `formal/mpcc_two_param/`（补充 / supplement） | 运行中 / running | Results §6.3-6.4 `tab:r_learning`, `fig:r_learning`, `fig:r_schedule`（待定 / tbd） |
+| 16 | MPCC 四个学习器的 seed 1、2 / seeds 1 and 2 of the four MPCC learners | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4 `tab:r_learning`, `fig:r_learning`, `fig:r_schedule`（待定 / tbd） |
 | 17 | 12 个学习器运行与 13 个常数在 60 个新测试起点上的评估 / the twelve learner runs and 13 constants on 60 fresh test starts | `formal/mpcc_two_param/`（补充 b / supplement b） | 计划 / planned | Results §6.3-6.4、Appendix `tab:app_paired`（待定 / tbd） |
 | 18 | 失配车上的常数 (μ, q_c) 图（不训练）：C2、Cm1、Cr2 各改一个 / constant (μ, q_c) maps on mismatched cars, no training: C2, Cm1, Cr2 one at a time | `formal/mpcc_mismatch_map/` | 计划 / planned | Discussion 7.7 / outlook（待定 / tbd） |
 
@@ -1824,8 +1824,9 @@ as possible; pull, then power off. The deterministic scans (§13, §14) have no 
 
 | 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批（unit `exp-seeds-chain`，日志 `seeds_chain.log`）；gce-autostop IDLE_MIN 20 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb`（manifest `dirty: false`）| 2026-11-20 00:12 | 第 0 步验证 7 个运行都 20/20、7.452 s，140/140 圈与对应 seed 0 运行的第 0 步逐位相同（第 0 步每个 actor 都输出锚点，与 seed 无关）。4 个 SAC-ZOP 01:23:53 结束，`finished`，墙钟 3674-4252 s（seed 0 为 3801 s），结果见 16.3；3 个 SAC-FOP running / step 0: all 20/20, 7.452 s, 140/140 laps bitwise = seed 0 step 0. The four SAC-ZOP runs finished at 01:23:53 (wall 3674-4252 s, seed 0 3801 s), results in 16.3; three SAC-FOP running |
-| `fop_global_seed2_100k` | `launch_seeds.sh`，SAC-ZOP 结束后 / after the SAC-ZOP runs | thesis-vm | VM 树 `1a1ecbb`（manifest `dirty: false`） | 2026-11-20 01:23:55 | running；第 0 步 20/20、7.452 s，20/20 圈与 `fop_global_seed0_100k` 第 0 步逐位相同 / step 0 bitwise = seed 0 step 0 |
+| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批（unit `exp-seeds-chain`，日志 `seeds_chain.log`）；gce-autostop IDLE_MIN 20 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb`（manifest `dirty: false`）| 2026-11-20 00:12 | 第 0 步验证 7 个运行都 20/20、7.452 s，140/140 圈与对应 seed 0 运行的第 0 步逐位相同（第 0 步每个 actor 都输出锚点，与 seed 无关）。4 个 SAC-ZOP 01:23:53 结束，`finished`，墙钟 3674-4252 s（seed 0 为 3801 s），结果见 16.3；3 个 SAC-FOP running / step 0: all 20/20, 7.452 s, 140/140 laps bitwise = seed 0 step 0. The four SAC-ZOP runs finished at 01:23:53 (wall 3674-4252 s, seed 0 3801 s), results in 16.3. 3 个 SAC-FOP `finished`：fop_global_seed1 13:45:35、fop_state_seed1 15:03:47、fop_state_seed2 15:16:01（墙钟 48 771 / 53 464 / 54 198 s），结果见 16.4 / three SAC-FOP finished 13:45-15:16 (wall 48 771 / 53 464 / 54 198 s), results in 16.4 |
+| `fop_global_seed2_100k` | `launch_seeds.sh`，SAC-ZOP 结束后 / after the SAC-ZOP runs | thesis-vm | VM 树 `1a1ecbb`（manifest `dirty: false`） | 2026-11-20 01:23:55 | finished 15:10:27（墙钟 49 592 s）；第 0 步 20/20、7.452 s，20/20 圈与 `fop_global_seed0_100k` 第 0 步逐位相同 / finished 15:10:27, step 0 bitwise = seed 0 step 0 |
+| 取回与关机 Pull and stop | 笔记本守候脚本：14:44-18:22 UTC `gcloud compute instances describe` 一直返回空（原因不明，18:27 起恢复），所以没有在运行结束时取回；VM 在运行结束约 20 分钟后由 gce-autostop 自行关机；18:27 重新开机、取回 8 个运行（都 `finished`），18:29:59 关机 / the laptop waiter saw an empty VM status 14:44-18:22; the VM powered itself off after the runs ended; restarted, pulled and stopped 18:27-18:30 | | | | |
 
 ### 16.3 SAC-ZOP 结果（第 5 万步，规则 `track_012`，起点 7000-7019）/ SAC-ZOP results (step 50 000)
 
@@ -1853,6 +1854,26 @@ curvature correlation of the mean profiles with |κ| as in §12.3b.
   / All three per-lap seeds end in the top-right corner of the box; the §14 map cells there lie at 5.281-5.391 s with some 13-19/20 cells,
   so the per-lap seeds 1 and 2 (exits at s = 7.53, +45 ms) are within the roughness of the constant map itself.
 
+### 16.4 SAC-FOP 结果（第 5 万步与第 10 万步，规则 `track_012`，起点 7000-7019）/ SAC-FOP results (steps 50 000 and 100 000)
+
+| arm | seed | 5 万：界内 / 圈时 / (μ, q_c) | 10 万：界内 / 圈时 / (μ, q_c) | q_c 离 box 边界 < 5 % 的步数占比（5 万）| 曲率相关 ln q_c（10 万）| 10 万比最好常数 [ms] | 10 万比初始 [ms] | 训练出界 / 回合 |
+|---|---|---|---|---|---|---|---|---|
+| 随状态 state | 0 | 14 / 6.267 / (0.338, 4.28) | 20 / 6.172 / (0.184, 1.58) | 0.50 | +0.39 | +890.8（0/20）| −1279.9 | 101 / 1268 |
+| 随状态 state | 1 | 20 / 6.438 / (0.205, 2.38) | 20 / 5.932 / (0.446, 4.35) | 0.52 | −0.16 | +651.2（0/20）| −1519.5 | 20 / 1226 |
+| 随状态 state | 2 | 18 / 5.894 / (0.293, 1.91) | 20 / 5.897 / (0.370, 3.41) | 0.42 | +0.27 | +616.1（0/20）| −1554.6 | 34 / 1262 |
+| 每圈 per-lap | 0 | 20 / 7.803 / (0.094, 26.96) | 20 / 7.477 / (0.133, 27.91) | 1.00 | — | +2196.5 | +25.8 | 0 / 1057 |
+| 每圈 per-lap | 1 | 20 / 7.811 / (0.090, 26.95) | 20 / 7.681 / (0.108, 27.30) | 1.00 | — | +2399.8 | +229.1 | 0 / 1047 |
+| 每圈 per-lap | 2 | 20 / 7.811 / (0.091, 26.28) | 20 / 7.143 / (0.211, 28.50) | 1.00 | — | +1861.8 | −308.9 | 1 / 1062 |
+
+- 随状态：三个 seed 在 10 万步都 20/20，圈时 5.897-6.172 s，比最好常数慢 0.62-0.89 s，在每个起点上都更慢；seed 1、2 从 7.5 万步起还在变快（seed 1：6.369 → 5.932 s），10 万步时没有收敛迹象。
+  5 万步时 q_c 在一半左右的控制步里离 box 边界不到 5 %（0.50 / 0.52 / 0.42）；5 万步出界位置 s = 3.88-4.54（seed 0）、2.51-2.55（seed 2）。ln q_c 与 |κ| 的相关在 10 万步为 +0.39 / −0.16 / +0.27，
+  所以"SAC-FOP 在弯道里提高 q_c"只在 3 个里的 2 个成立。/ State: all 20/20 at 100k, 0.62-0.89 s slower than the best constant at every start; seeds 1-2 still improving at 100k;
+  q_c within 5 % of a bound in about half of the steps at 50k; ln q_c-|κ| correlation +0.39 / −0.16 / +0.27.
+- 每圈：三个 seed 在 5 万步都走到 μ ≈ 0.09、q_c ≈ 26-27（box 低 μ、高 q_c 一侧），圈时 7.803-7.811 s，比初始慢约 0.35 s；10 万步时 7.477 / 7.681 / 7.143 s，只有 seed 2 比初始快（−0.31 s）。
+  / Per-lap: all three seeds go to the low-μ high-q_c side by 50k (7.80-7.81 s, about 0.35 s slower than the initial pair); at 100k only seed 2 is faster than the initial pair.
+- 同预算（5 万步）SAC-ZOP 与 SAC-FOP：随状态 5.274 / 5.388 / 5.501 对 6.267 / 6.438 / 5.894 s；每圈 5.282 / 5.327 / 5.325 对 7.803 / 7.811 / 7.811 s；每个 seed 都是 SAC-ZOP 快。
+  / At equal budget SAC-ZOP is faster than SAC-FOP for every seed and both actors.
+
 ### 16.2 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
@@ -1860,6 +1881,7 @@ curvature correlation of the mean profiles with |κ| as in §12.3b.
 | 2026-11-20 | 协议补充写成（任何一步之前）/ protocol supplement before any step | Shuyan / Claude |
 | 2026-11-20 | 启动（00:12 UTC）；第 0 步对账通过 / launched; step-0 reconcile passed | 结果 / result |
 | 2026-11-20 | SAC-ZOP 4 个运行结束并取回（01:23 UTC），16.3 写入；`fop_global_seed2_100k` 01:23:55 开始，第 0 步对账通过 / SAC-ZOP pulled, 16.3 written; fourth SAC-FOP started | 结果 / result |
+| 2026-11-20 | 4 个 SAC-FOP 结束（13:45-15:16），18:27-18:30 取回并关机，16.4 写入；守候脚本 14:44-18:22 读不到 VM 状态 / SAC-FOP finished, pulled 18:27-18:30, 16.4 written | 结果 / result |
 
 ## 17. 学习器与常数在 60 个新测试起点上 / Learners and constants on 60 fresh test starts (`formal/mpcc_two_param/`, supplement b)
 
