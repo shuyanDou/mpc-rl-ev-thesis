@@ -1822,7 +1822,7 @@ as possible; pull, then power off. The deterministic scans (§13, §14) have no 
 
 | 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb` | （待填 / tbd） | running |
+| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批（unit `exp-seeds-chain`，日志 `seeds_chain.log`）；gce-autostop IDLE_MIN 20 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb`（manifest `dirty: false`）| 2026-11-20 00:12 | running；第 0 步验证 7 个运行都 20/20、7.452 s，140/140 圈与对应 seed 0 运行的第 0 步逐位相同（第 0 步每个 actor 都输出锚点，与 seed 无关）/ step 0: all 20/20, 7.452 s, 140/140 laps bitwise = seed 0 step 0 |
 | `fop_global_seed2_100k` | `launch_seeds.sh`，SAC-ZOP 结束后 / after the SAC-ZOP runs | thesis-vm | VM 树 `1a1ecbb` | （待填 / tbd） | waiting |
 
 ### 16.2 改动记录 / Change log
@@ -1830,3 +1830,4 @@ as possible; pull, then power off. The deterministic scans (§13, §14) have no 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-11-20 | 协议补充写成（任何一步之前）/ protocol supplement before any step | Shuyan / Claude |
+| 2026-11-20 | 启动（00:12 UTC）；第 0 步对账通过 / launched; step-0 reconcile passed | 结果 / result |
