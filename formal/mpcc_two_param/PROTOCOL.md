@@ -111,10 +111,48 @@ not selected from. Comparisons: the 50 000-step SAC-FOP (6.267 s, 14/20), the SA
 (5.274 / 5.282 s), the initial pair (7.452 s) and the map's best constant (5.297 s, §11; the finer
 §14 map has (1.85, 25.12) 5.281 s). One seed each: a trend.
 
+## Supplement 2026-11-20: seeds 1 and 2 of the four learners
+
+Written before any step of these runs. Shuyan 2026-11-20: every learner in the thesis (Results
+`tab:r_learning`, `fig:r_learning`, `fig:r_schedule`) has one seed; for completeness and reliability,
+run seeds 1 and 2 of the same four learners with the seed-0 settings unchanged: SAC-ZOP 50 000
+steps, SAC-FOP 100 000 steps. On the existing thesis-vm (16 cores), no extra machine, as fast as
+the cores allow; pull the results, then power the VM off.
+
+| Run | Algo / actor | Seeds | Steps | Threads | Same command as |
+|---|---|---|---|---|---|
+| `zop_state_seed{1,2}` | SAC-ZOP, state | 1, 2 | 50 000 | 1 | `zop_state_seed0` (`launch.sh`) |
+| `zop_global_seed{1,2}` | SAC-ZOP, per-lap | 1, 2 | 50 000 | 1 | `zop_global_seed0` (`launch.sh`) |
+| `fop_state_seed{1,2}_100k` | SAC-FOP, state | 1, 2 | 100 000 | 4 | `fop_state_seed0_100k` (`launch_fop100k.sh`) |
+| `fop_global_seed{1,2}_100k` | SAC-FOP, per-lap | 1, 2 | 100 000 | 4 | `fop_global_seed0_100k` (`launch_fop100k.sh`) |
+
+Only `--seed` differs from the seed-0 commands. The seed sets the network initialisation, the
+action noise, the replay sampling and the training starts (`make_train_env(seed)`); the validation
+starts stay 7000-7019 and every validation is the deterministic policy. Code: the VM tree of the
+2026-10-26 push (`1a1ecbb`), checked file by file before the launch (463 files under `formal/`,
+`external/leap-c/`, `src/`, sha256 identical to `git archive 1a1ecbb`); `launch_seeds.sh` is the only
+new file and only starts the jobs. Machine type and thread counts as the seed-0 runs (t2d-standard-16;
+SAC-FOP 4 batch-solver threads, SAC-ZOP 1).
+
+**Schedule.** `launch_seeds.sh` (unit `exp-seeds-chain`): `fop_state_seed1_100k`,
+`fop_state_seed2_100k`, `fop_global_seed1_100k` and the four SAC-ZOP runs at once (12 + 4 = 16
+threads), `fop_global_seed2_100k` when the SAC-ZOP runs have ended. gce-autostop IDLE_MIN 20 as a
+safety net. Expected about 16-18 h (state SAC-FOP 0.586 s per step with seed 0).
+
+**Reported.** Every run at its last checkpoint (SAC-ZOP 50 000, SAC-FOP 100 000) and at 50 000 for
+SAC-FOP (the step of `tab:r_learning`), with the statistics already used for seed 0 (laps inside
+`track_012`, mean lap over them, lap geometric means of μ and q_c, within-lap spread and
+repeatability, the position-dependence test, the 12.3b / 15.3b statistics, correlation of the mean
+profile with |κ|). Then, per arm, seeds 0-2 side by side with the median and the range over seeds;
+no checkpoint is selected; nothing is pooled across arms. A seed-0 result is called replicated if
+seeds 1 and 2 agree with it in direction: inside counts, the order of the arms in lap time, and the
+sign of the profile-curvature correlations. No seed is dropped.
+
 ## Changes
 
 | Date | Change | By |
 |---|---|---|
+| 2026-11-20 | Supplement: seeds 1 and 2 of the four learners with the seed-0 settings, before any step of these runs; launcher `launch_seeds.sh` | Shuyan / Claude |
 | 2026-10-19 | Protocol written before any formal step | Shuyan / Claude |
 | 2026-10-19 | One seed per arm instead of three, before any formal step | Shuyan |
 | 2026-10-19 | μ box lower end 0.10 → 0.08, before any formal step: in the laptop smoke the anchor 0.10 on the box edge made the alignment's atanh infinite, the policy emitted NaN for ln μ and the fallback drove every lap; the alignment now refuses an anchor on the padded edge | Claude |

@@ -26,6 +26,7 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 13 | MPCC 学习前的设计扫描：松弛权重 z 与代价权重逐个扫描 / MPCC design scans: slack weight z and cost weights one at a time | `formal/mpcc_weight_screen/` | 完成并已汇总；z* 规则给出 10 000，待 Shuyan 决定 / finished and aggregated; z* rule gives 10 000, awaiting Shuyan | Results §6.1-6.2 (planned) |
 | 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
 | 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
+| 16 | MPCC 四个学习器的 seed 1、2 / seeds 1 and 2 of the four MPCC learners | `formal/mpcc_two_param/`（补充 / supplement） | 运行中 / running | Results §6.3-6.4 `tab:r_learning`, `fig:r_learning`, `fig:r_schedule`（待定 / tbd） |
 
 ---
 
@@ -1792,3 +1793,40 @@ Data / 数据：`gce_results/thesis-vm/formal/mpcc_two_param/fop_{state,global}_
 |---|---|---|
 | 2026-10-26 | 协议补充写成（任何一步之前）；启动 / protocol supplement before any step; launched | Shuyan / Claude |
 | 2026-10-26 | 两个运行完成、取回、对账（前 5 万步逐位相同）、汇总；VM 已关 / both finished, pulled, reconciled (first 50k bitwise), aggregated; VM stopped | 结果 / result |
+
+---
+
+## 16. MPCC 四个学习器的 seed 1、2 / Seeds 1 and 2 of the four MPCC learners (`formal/mpcc_two_param/`, supplement)
+
+**目的。** Shuyan 2026-11-20：论文里每个学习器（Results `tab:r_learning`、`fig:r_learning`、`fig:r_schedule`）只有 seed 0；为了结果的完整和可靠，
+用 seed 0 的设置不变补跑 seed 1 和 seed 2：SAC-ZOP 5 万步，SAC-FOP 10 万步。在现有的 thesis-vm（16 核）上跑，不开新机器，尽快跑完；
+取回结果后关机。确定性的扫描（§13、§14）没有随机种子（每个格子已经是 20 个验证起点），不补。
+
+**Purpose.** Shuyan 2026-11-20: every learner in the thesis has seed 0 only; for completeness and reliability, run seeds 1 and 2 with the
+seed-0 settings unchanged: SAC-ZOP 50 000 steps, SAC-FOP 100 000 steps. On the existing thesis-vm (16 cores), no new machine, as fast
+as possible; pull, then power off. The deterministic scans (§13, §14) have no random seed (each cell already has 20 validation starts).
+
+**协议 Protocol.** `formal/mpcc_two_param/PROTOCOL.md`，"Supplement 2026-11-20" 一节（任何一步之前写成 / written before any step）；
+启动 / launcher `launch_seeds.sh`（unit `exp-seeds-chain`）。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 平台、参数、box、初值、奖励、起点、验证 / platform, parameters, box, anchor, reward, starts, validation | 同 §12、§15 / as §12 and §15 |
+| 运行 Runs | `zop_{state,global}_seed{1,2}`（5 万步，1 线程）；`fop_{state,global}_seed{1,2}_100k`（10 万步，4 个批量线程）/ SAC-ZOP 50 000 steps 1 thread; SAC-FOP 100 000 steps 4 threads |
+| 与 seed 0 的差别 / difference from seed 0 | 只有 `--seed`（网络初始化、动作噪声、回放抽样、训练起点）；验证起点仍为 7000-7019 / `--seed` only; validation starts unchanged |
+| 代码 Code | VM 上 2026-10-26 推送的代码树 `1a1ecbb`，开跑前逐文件核对：`formal/`、`external/leap-c/`、`src/` 下 463 个文件 sha256 与 `git archive 1a1ecbb` 相同；新文件只有启动脚本 `launch_seeds.sh` / VM tree of the 10-26 push, 463 files sha256-identical to `1a1ecbb`; the launcher is the only new file |
+| 排布 Packing | 3 个 SAC-FOP（4×3 = 12 线程）+ 4 个 SAC-ZOP（4 线程）同时开始；SAC-ZOP 都结束后开始 `fop_global_seed2_100k` / 16 threads on 16 cores; the fourth SAC-FOP starts when the SAC-ZOP runs end |
+| 报告 Reported | 每个运行的最后检查点（SAC-ZOP 5 万、SAC-FOP 10 万）以及 SAC-FOP 的 5 万步；每个 arm seed 0-2 并列，中位数与范围；不挑检查点，不跨 arm 合并 / last checkpoint of every run and SAC-FOP at 50 000; seeds 0-2 side by side per arm |
+
+### 16.1 运行 / Runs
+
+| 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|---|
+| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb` | （待填 / tbd） | running |
+| `fop_global_seed2_100k` | `launch_seeds.sh`，SAC-ZOP 结束后 / after the SAC-ZOP runs | thesis-vm | VM 树 `1a1ecbb` | （待填 / tbd） | waiting |
+
+### 16.2 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-11-20 | 协议补充写成（任何一步之前）/ protocol supplement before any step | Shuyan / Claude |
