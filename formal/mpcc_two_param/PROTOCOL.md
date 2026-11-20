@@ -148,11 +148,50 @@ no checkpoint is selected; nothing is pooled across arms. A seed-0 result is cal
 seeds 1 and 2 agree with it in direction: inside counts, the order of the arms in lap time, and the
 sign of the profile-curvature correlations. No seed is dropped.
 
+## Supplement 2026-11-20 (b): the learners and the constant references on 60 test starts
+
+Written after the seed 1-2 SAC-ZOP results were known and before any SAC-FOP 100 000-step result of
+seeds 1-2, and before any test lap. **Why.** Until now one set of 20 starts (7000-7019) both
+selected and reported: the best constant (1.85, 25.12) is the fastest admissible pair of 624 on
+those starts, and its 20/20 is evidence from 20 laps only. The state SAC-ZOP seeds 1 and 2 peaked at
+15 000 steps and drifted afterwards, so their last checkpoint is not their best validated one.
+
+**Starts.** Test starts 8400-8459 (60): n ~ U[-0.02, 0.02], s and α nominal, the validation
+distribution; never used before in the project (checked against the code and the ledger). Each
+policy is driven once per start; nothing is selected on these starts.
+
+**Policies.** For each of the twelve runs (four arms × seeds 0-2) and each budget (SAC-ZOP 50 000;
+SAC-FOP 50 000 and 100 000) the last checkpoint and the checkpoint selected on the validation files
+already written: more `track_012` laps inside, then the faster mean lap, then the earlier step (the
+rule of `formal/mpcc_track_bound/eval3.py`). A selected step 0 is the initial pair. Learners are
+driven as in their validations (ctrl2.py controller and fallback, deterministic actor loaded from
+the checkpoint).
+
+**References.** The map's 12 fastest admissible pairs (the best constant first) and the initial pair
+(0.10, 10), driven on the map's controller (formal/mpcc_mu_qc_map_z100/ctrl.py). The ctrl2 controller
+agrees with it at (1.85, 25.12) to 1e-6 s but not bitwise (laptop check 2026-11-20), so every
+reference is driven on the controller the thesis used for it.
+
+**Reconcile first.** On the VM, before any test lap: the checkpoints zop_state_seed0@50 000 (starts
+7000, 7019), zop_global_seed1@50 000 (7000), fop_state_seed0_100k@50 000 (7000) against their
+validation files, and (1.85, 25.12) on 7000 and 7008 and (0.10, 10) on 7000 against the map;
+lap time, max |n|, `track_012` and step count bitwise, else the chain stops. (On the laptop the
+constants and the per-lap actor reproduce bitwise, the state actors do not: the VM's CPU differs
+and the state SAC-FOP actor amplifies 1e-7 differences into a different exit outcome.)
+
+**Reported.** Per policy: laps inside of 60, mean lap over them, exits and their positions, the
+one-sided 95 % upper bound of the exit rate, and the per-start pairing with the best constant and
+with the initial pair (`formal/mpcc_margin_schedule/evaluate.paired`: mean lap gain on starts where
+both are inside with a bootstrap interval, McNemar on the inside outcomes). Per reference constant:
+the same, and its rank on the test starts against its rank on validation. Per arm seeds 0-2 side by
+side; median and range; no seed dropped; selected and last both reported.
+
 ## Changes
 
 | Date | Change | By |
 |---|---|---|
 | 2026-11-20 | Supplement: seeds 1 and 2 of the four learners with the seed-0 settings, before any step of these runs; launcher `launch_seeds.sh` | Shuyan / Claude |
+| 2026-11-20 | Supplement (b): test-start evaluation of the twelve runs and 13 constants on 8400-8459 (`test60.py`, `chain_test60.sh`), before any test lap | Shuyan / Claude |
 | 2026-10-19 | Protocol written before any formal step | Shuyan / Claude |
 | 2026-10-19 | One seed per arm instead of three, before any formal step | Shuyan |
 | 2026-10-19 | μ box lower end 0.10 → 0.08, before any formal step: in the laptop smoke the anchor 0.10 on the box edge made the alignment's atanh infinite, the policy emitted NaN for ln μ and the fallback drove every lap; the alignment now refuses an anchor on the padded edge | Claude |

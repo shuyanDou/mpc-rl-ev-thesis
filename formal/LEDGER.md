@@ -27,6 +27,8 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
 | 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
 | 16 | MPCC 四个学习器的 seed 1、2 / seeds 1 and 2 of the four MPCC learners | `formal/mpcc_two_param/`（补充 / supplement） | 运行中 / running | Results §6.3-6.4 `tab:r_learning`, `fig:r_learning`, `fig:r_schedule`（待定 / tbd） |
+| 17 | 12 个学习器运行与 13 个常数在 60 个新测试起点上的评估 / the twelve learner runs and 13 constants on 60 fresh test starts | `formal/mpcc_two_param/`（补充 b / supplement b） | 计划 / planned | Results §6.3-6.4、Appendix `tab:app_paired`（待定 / tbd） |
+| 18 | 失配车上的常数 (μ, q_c) 图（不训练）：C2、Cm1、Cr2 各改一个 / constant (μ, q_c) maps on mismatched cars, no training: C2, Cm1, Cr2 one at a time | `formal/mpcc_mismatch_map/` | 计划 / planned | Discussion 7.7 / outlook（待定 / tbd） |
 
 ---
 
@@ -1858,3 +1860,75 @@ curvature correlation of the mean profiles with |κ| as in §12.3b.
 | 2026-11-20 | 协议补充写成（任何一步之前）/ protocol supplement before any step | Shuyan / Claude |
 | 2026-11-20 | 启动（00:12 UTC）；第 0 步对账通过 / launched; step-0 reconcile passed | 结果 / result |
 | 2026-11-20 | SAC-ZOP 4 个运行结束并取回（01:23 UTC），16.3 写入；`fop_global_seed2_100k` 01:23:55 开始，第 0 步对账通过 / SAC-ZOP pulled, 16.3 written; fourth SAC-FOP started | 结果 / result |
+
+## 17. 学习器与常数在 60 个新测试起点上 / Learners and constants on 60 fresh test starts (`formal/mpcc_two_param/`, supplement b)
+
+**目的。** Shuyan 2026-11-20 同意：到现在为止，同一组 20 个起点（7000-7019）既用来挑选又用来报告。最好常数 (1.85, 25.12) 是在这 20 个起点上从 624 对里挑出来的，
+它的 20/20 也只有 20 圈的证据；随状态 SAC-ZOP 的 seed 1、2 在 1.5 万步最好、之后漂移，最后检查点不是它们验证上最好的检查点。
+现在每个运行按事先写好的规则在验证上选一个检查点，与最后检查点一起，连同常数图前 12 名和初始权重，在 60 个从没用过的起点上各跑一圈，只报告这些起点上的结果。
+
+**Purpose.** So far one set of 20 starts both selected and reported. Each run's validation-selected checkpoint and its last
+checkpoint, the map's 12 fastest admissible constants and the initial pair are now driven once on 60 starts never used before.
+
+**协议 Protocol.** `formal/mpcc_two_param/PROTOCOL.md`，"Supplement 2026-11-20 (b)"（在任何测试圈之前写成；写的时候已知 seed 1、2 的 SAC-ZOP 结果，
+还不知道 seed 1、2 SAC-FOP 的 10 万步结果 / written before any test lap, after the seed 1-2 SAC-ZOP results and before the seed 1-2 SAC-FOP 100k results）。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 测试起点 Test starts | 8400-8459（60），n ~ U[-0.02, 0.02]，s、α 名义；项目里从没用过（代码与 LEDGER 核对）/ never used before |
+| 选检查点 Checkpoint rule | 验证起点上 `track_012` 界内圈多者优先，再比平均圈时，再取较早的步（同 `eval3.py`）；SAC-ZOP 预算 5 万，SAC-FOP 预算 5 万与 10 万；每个预算都报"选出的"和"最后的" / more inside, then faster, then earlier; budgets ZOP 50k, FOP 50k and 100k |
+| 学习器 Learners | 按验证时的方式驱动：ctrl2.py 控制器与 fallback，检查点 actor，确定性 / driven as in their validations |
+| 常数 References | 常数图 z = 100 的前 12 名（最好常数居首）与初始 (0.10, 10)，用常数图的控制器（`mpcc_mu_qc_map_z100/ctrl.py`）。笔记本检查：ctrl2 在 (1.85, 25.12) 与它差约 1e-6 s，在 (0.10, 10) 差约 6 ms，不逐位相同，所以每个参照用论文当时用的控制器 / each reference on the controller the thesis used for it |
+| 对账 Reconcile | VM 上先跑：zop_state_seed0@5 万（7000、7019）、zop_global_seed1@5 万（7000）、fop_state_seed0_100k@5 万（7000）对验证文件；(1.85, 25.12) 7000、7008 与 (0.10, 10) 7000 对常数图；圈时、max \|n\|、`track_012`、步数逐位相同，否则停。笔记本上常数与每圈 actor 逐位相同；随状态 actor 只差 1e-8 s 量级（CPU 不同），随状态 SAC-FOP 把 1e-7 量级的差放大成不同的出界结果（7000、7001 两个起点结果互换）/ laptop: constants and per-lap actor bitwise; state actors differ by CPU |
+| 报告 Reported | 每个策略：60 圈中界内圈数、平均圈时、出界与位置、出界率单侧 95 % 上界、与最好常数和初始权重的逐起点配对（`evaluate.paired`：两者都在界内的起点上的平均圈时差与 bootstrap 区间，界内结果的 McNemar）；每个常数：同上，以及测试与验证上的名次；每个 arm seed 0-2 并列 / per policy and per constant |
+| 代码 Code | VM 树 `1a1ecbb` 加新文件 `test60.py`、`chain_test60.sh`、`PROTOCOL.md`（scp；sha256 记进每个结果目录的 `code_supplement`；分支提交见 17.2）/ VM tree plus the new files, sha256 in every result's config |
+
+### 17.1 运行 / Runs
+
+| 运行 Run | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|
+| `test60_plan` → `test60_reconcile` → `test60_shard*` → `test60_aggregate` | `chain_test60.sh`（unit `exp-test60-chain`），16 个单线程分片 / 16 single-threaded shards | thesis-vm | （待填 / tbd） | planned |
+
+### 17.2 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-11-20 | 协议补充 (b) 与代码写成（任何测试圈之前）/ protocol supplement (b) and code before any test lap | Shuyan / Claude |
+
+## 18. 失配车上的常数 (μ, q_c) 图，不训练 / Constant (μ, q_c) maps on mismatched cars, no training (`formal/mpcc_mismatch_map/`)
+
+**目的。** Shuyan 2026-11-20：只改被控车（仿真里真正跑的车）的参数，MPC 内部模型保持名义；不训练，在每辆车上跑一张粗一些的常数图，看
+(1) 名义最好常数在这辆车上几圈在界内、(2) 界内圈的圈时、(3) 这辆车自己的最好常数、(4) 两者的差距，最后判断学习权重有没有意义。
+三种失配（Shuyan 选定）：转向增益 C2、电机 Cm1、二次阻力 Cr2，各改一个。
+
+**Purpose.** Only the plant's parameters change, the MPC keeps the nominal model; no training. Per car: the nominal best constant's
+laps inside and lap time, the car's own best constant, and the gap; then whether a weight learner has anything to adapt to.
+Three kinds, one parameter at a time (Shuyan's choice): steering gain C2, motor Cm1, quadratic drag Cr2.
+
+**协议 Protocol.** `formal/mpcc_mismatch_map/PROTOCOL.md`（任何一圈之前写成 / written before any lap）。
+
+| 项目 Item | 值 Value |
+|---|---|
+| 车 Cars | C2 × 0.85, 0.90, 0.95, 1.05, 1.10, 1.15；Cm1 × 0.80, 0.90, 1.10, 1.20；Cr2 × 0.50, 0.75, 1.50, 2.00（14 辆；名义车取自 §14 的图）/ 14 cars; the nominal car from the §14 map |
+| C2 的含义 Meaning of C2 | 车头转动速度 dα/dt = v C2 δ − κ ṡ（`bicycle_model.py` 第 120 行）与 a_lat = C2 v² δ + ...（第 139 行）里的系数；常数倍数在所有车速下同比缩放，所以叫"转向增益失配"，不是轮胎抓地力失配 / steering-gain mismatch, not grip |
+| 平台 Platform | §14 z = 100 常数图的控制器、fallback、圈记录与规则 `track_012`；验证起点 7000-7019，测试起点 8400-8459 / as the §14 map |
+| 粗网格 Coarse grid | μ 0.10, 0.20, 0.30, 0.40, 0.50, 0.70, 0.90, 1.10, 1.30, 1.50, 1.60, 1.70, 1.80, 1.85, 1.90, 2.00（16）× q_c 1, 1.58, 2.51, 3.98, 6.31, 10, 15.85, 25.12, 30（9）× 20 验证起点 = 每车 2 880 圈，共 40 320 圈；都是 §14 网格的子集，含名义最好常数 / subsets of the §14 grid |
+| 加细 Refinement | 每辆车粗网格最快的合格格子周围，§14 细网格 μ ±0.10（步长 0.05）× q_c ±2 档，最多 24 个新格子 / at most 24 new fine cells per car |
+| 选择（只用验证起点）Selection | 车自己的最好常数 = 20/20 中最快；某类失配的稳健常数 = 粗网格中该类各车加名义车的界内圈总数最多、再比各车平均圈时 / car best; robust constant per kind |
+| 测试 Test | 每辆车 60 个测试起点：名义最好常数、车自己的最好常数、该类稳健常数 / nominal best, car best, robust constant |
+| 判据（事先定）Decision rules | 界内空间：多 ≥ 3 圈且 McNemar p < 0.05；圈时空间：两者都在界内的起点上平均快 ≥ 20 ms 且 bootstrap 95 % 区间下界 > 0。每类：没有车有空间 = 无可学；有空间但稳健常数把空间补上 = 调一次常数就够；车自己的最好常数仍胜过稳健常数 = 按车适应可能有用 / per kind: nothing to learn, one retuned constant suffices, or per-car adaptation could pay |
+| 对账 Reconcile | 名义车经本实验的车辆构造，(1.85, 25.12) 7000、(0.10, 10) 7000、(2.0, 12.5893) 7008 与 §14 逐位相同，否则停；笔记本 3/3 逐位相同 / laptop 3/3 bitwise |
+| 代码 Code | VM 树 `1a1ecbb` 加新目录 `formal/mpcc_mismatch_map/`（`map3.py`、`chain.sh`、`PROTOCOL.md`，scp；sha256 记进每个结果目录）/ new directory, sha256 in every result's config |
+| 笔记本试探（非正式）Laptop probe (not formal) | 起点 7000，(1.85, 25.12)：C2 × 0.85 在 s = 7.0 出界，C2 × 1.15 在 s = 3.9 出界，Cm1 × 0.80 界内 5.537 s，Cr2 × 2.00 界内 5.450 s（名义 5.280 s）；只用来检查代码能跑 / code check only |
+
+### 18.1 运行 / Runs
+
+| 运行 Run | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
+|---|---|---|---|---|
+| `reconcile` → `coarse_shard*` → `refine_plan` → `refine_shard*` → `select` → `test_shard*` → `aggregate` | `chain.sh`（unit `exp-mismatch-chain`，等 `exp-test60-chain` 结束后开始），16 个单线程分片 / starts after the test60 chain | thesis-vm | （待填 / tbd） | planned |
+
+### 18.2 改动记录 / Change log
+
+| 日期 Date | 改动 Change | 原因 Reason |
+|---|---|---|
+| 2026-11-20 | 协议与代码写成（任何一圈之前）/ protocol and code before any lap | Shuyan / Claude |
