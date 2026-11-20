@@ -1822,8 +1822,34 @@ as possible; pull, then power off. The deterministic scans (§13, §14) have no 
 
 | 运行 Run | 内容 Content | 机器 Machine | 代码 Code | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|---|
-| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批（unit `exp-seeds-chain`，日志 `seeds_chain.log`）；gce-autostop IDLE_MIN 20 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb`（manifest `dirty: false`）| 2026-11-20 00:12 | running；第 0 步验证 7 个运行都 20/20、7.452 s，140/140 圈与对应 seed 0 运行的第 0 步逐位相同（第 0 步每个 actor 都输出锚点，与 seed 无关）/ step 0: all 20/20, 7.452 s, 140/140 laps bitwise = seed 0 step 0 |
-| `fop_global_seed2_100k` | `launch_seeds.sh`，SAC-ZOP 结束后 / after the SAC-ZOP runs | thesis-vm | VM 树 `1a1ecbb` | （待填 / tbd） | waiting |
+| `fop_state_seed{1,2}_100k`, `fop_global_seed1_100k`, `zop_{state,global}_seed{1,2}` | `launch_seeds.sh` 第一批（unit `exp-seeds-chain`，日志 `seeds_chain.log`）；gce-autostop IDLE_MIN 20 / first batch | thesis-vm（t2d-standard-16，AMD EPYC 7B13） | VM 树 `1a1ecbb`（manifest `dirty: false`）| 2026-11-20 00:12 | 第 0 步验证 7 个运行都 20/20、7.452 s，140/140 圈与对应 seed 0 运行的第 0 步逐位相同（第 0 步每个 actor 都输出锚点，与 seed 无关）。4 个 SAC-ZOP 01:23:53 结束，`finished`，墙钟 3674-4252 s（seed 0 为 3801 s），结果见 16.3；3 个 SAC-FOP running / step 0: all 20/20, 7.452 s, 140/140 laps bitwise = seed 0 step 0. The four SAC-ZOP runs finished at 01:23:53 (wall 3674-4252 s, seed 0 3801 s), results in 16.3; three SAC-FOP running |
+| `fop_global_seed2_100k` | `launch_seeds.sh`，SAC-ZOP 结束后 / after the SAC-ZOP runs | thesis-vm | VM 树 `1a1ecbb`（manifest `dirty: false`） | 2026-11-20 01:23:55 | running；第 0 步 20/20、7.452 s，20/20 圈与 `fop_global_seed0_100k` 第 0 步逐位相同 / step 0 bitwise = seed 0 step 0 |
+
+### 16.3 SAC-ZOP 结果（第 5 万步，规则 `track_012`，起点 7000-7019）/ SAC-ZOP results (step 50 000)
+
+`seeds.py` 输出（`summary/seeds_summary.json`）。"比最好常数" = 与最好常数 (1.85, 25.12)（5.281 s，§14）逐起点配对、两者都在界内的起点上的平均差；
+"曲率相关" = 平均 ln μ、ln q_c 剖面与 |κ| 的相关（§12.3b 定义）。/ Paired with the best constant pair on starts where both are inside;
+curvature correlation of the mean profiles with |κ| as in §12.3b.
+
+| arm | seed | 界内 Inside | 圈时 Lap [s] | μ | q_c | 展宽 Spread ln μ / ln q_c | 曲率相关 Corr ln μ / ln q_c | 比最好常数 vs best [ms]（快/慢）| 训练出界 / 回合 Exits / episodes |
+|---|---|---|---|---|---|---|---|---|---|
+| 随状态 state | 0 | 20 | 5.274 | 1.731 | 16.73 | 0.23 / 1.17 | −0.32 / −0.55 | −6.7（14/6） | 6 / 719 |
+| 随状态 state | 1 | 17 | 5.388 | 1.567 | 10.64 | 0.46 / 2.80 | −0.05 / +0.32 | +106.8（0/17） | 39 / 727 |
+| 随状态 state | 2 | 18 | 5.501 | 1.121 | 4.45 | 1.15 / 3.05 | −0.36 / +0.17 | +220.2（0/18） | 31 / 716 |
+| 每圈 per-lap | 0 | 20 | 5.282 | 1.934 | 25.17 | — | — | +1.0（16/4） | 24 / 704 |
+| 每圈 per-lap | 1 | 19 | 5.327 | 1.896 | 23.59 | — | — | +46.0（4/15） | 26 / 697 |
+| 每圈 per-lap | 2 | 17 | 5.325 | 1.906 | 22.54 | — | — | +43.7（4/13） | 28 / 700 |
+
+- 随状态 seed 1、2 在 1.5 万步时最好（20/20，5.281 s、5.318 s），之后 ln q_c 展宽从约 0.5 涨到约 3，出界和回退圈增多；第 5 万步回退圈 10、8 圈（seed 0：2）；
+  出界位置 s = 1.02、1.74、3.93（seed 1），−0.77、1.67（seed 2）。剖面仍然锁定位置（重复相关 0.96-0.99），但形状与 seed 0 不同：平均 q_c 剖面有 6 个低谷、谷底 q_c 1.1-1.5，
+  位置也不同（seed 0：4 个低谷，s = 1.45、2.2、5.3、6.45）；ln q_c 与 |κ| 的相关符号翻转。μ > 1 且 q_c < 2 的步数占比 0 / 0.12 / 0.33。
+  / State seeds 1 and 2 peak at 15k, then ln q_c spread grows to about 3 with more exits and fallback laps; profiles stay position-locked but
+  their shape differs from seed 0 (six q_c dips at other positions, curvature correlation of ln q_c changes sign).
+- 随状态与同 seed 每圈的配对差：−7.7（12/8）、+51.5（0/16）、+168.7（1/14）ms。/ State minus per-lap of the same seed.
+- 每圈三个 seed 都走到 box 右上角 μ 1.90-1.93、q_c 22.5-25.2；seed 1 在 4 万步曾 20/20、5.280 s (1.88, 25.20)。
+  §14 常数图在这一片（μ ≥ 1.6，q_c ≥ 15.85）的格子圈时为 5.281-5.391 s，个别格子 13-19/20，所以 seed 1、2 末检查点的出界（都在 s = 7.53）和 +45 ms 落在常数图本身的起伏之内。
+  / All three per-lap seeds end in the top-right corner of the box; the §14 map cells there lie at 5.281-5.391 s with some 13-19/20 cells,
+  so the per-lap seeds 1 and 2 (exits at s = 7.53, +45 ms) are within the roughness of the constant map itself.
 
 ### 16.2 改动记录 / Change log
 
@@ -1831,3 +1857,4 @@ as possible; pull, then power off. The deterministic scans (§13, §14) have no 
 |---|---|---|
 | 2026-11-20 | 协议补充写成（任何一步之前）/ protocol supplement before any step | Shuyan / Claude |
 | 2026-11-20 | 启动（00:12 UTC）；第 0 步对账通过 / launched; step-0 reconcile passed | 结果 / result |
+| 2026-11-20 | SAC-ZOP 4 个运行结束并取回（01:23 UTC），16.3 写入；`fop_global_seed2_100k` 01:23:55 开始，第 0 步对账通过 / SAC-ZOP pulled, 16.3 written; fourth SAC-FOP started | 结果 / result |
