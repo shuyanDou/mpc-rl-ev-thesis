@@ -210,14 +210,23 @@ def my_jobs(all_jobs: list[dict], shard: str) -> list[dict]:
     return all_jobs[edges[i]:edges[i + 1]]
 
 
-def run_shard(shard: str) -> None:
-    out = shard_dir(shard)
+def rerun_dir(shard: str, piece: str) -> Path:
+    i, n = (int(x) for x in shard.split("/"))
+    j, m = (int(x) for x in piece.split("/"))
+    return run_dir(EXPERIMENT, f"{STAGE}_rerun{i:02d}of{n:02d}_piece{j:02d}of{m:02d}")
+
+
+def run_shard(shard: str, piece: str | None = None) -> None:
+    """One shard, or (``piece`` j/m) the j-th contiguous piece of a shard's jobs into a new rerun directory."""
+    out = shard_dir(shard) if piece is None else rerun_dir(shard, piece)
     if out.exists():
         raise SystemExit(f"{out} already exists; formal runs are never resumed or overwritten")
     all_jobs = jobs()
     mine = my_jobs(all_jobs, shard)
+    if piece is not None:
+        mine = my_jobs(mine, piece)
     switches = B.configure_evaluation()
-    record = manifest.start(out, EXPERIMENT, dict(stage=STAGE, shard=shard, n_jobs_total=len(all_jobs),
+    record = manifest.start(out, EXPERIMENT, dict(stage=STAGE, shard=shard, piece=piece, n_jobs_total=len(all_jobs),
                                                   n_jobs_shard=len(mine), switches=switches,
                                                   test_starts=list(TEST_STARTS), code_supplement=code_supplement()))
     status, done, t0, work = "failed", 0, time.monotonic(), Worker()
@@ -231,8 +240,10 @@ def run_shard(shard: str) -> None:
                 fh.flush()
                 done += 1
                 if done % 20 == 0:
+                    # lap_time_interp_s is None on a lap that leaves the track (2026-11-20: a format of None
+                    # ended shard 3 after 160 of its 161 laps)
                     print(f"[{STAGE} {shard}] {done}/{len(mine)} {job} {RULE}={rec[RULE]} "
-                          f"lap={rec['lap_time_interp_s']:.4f}", flush=True)
+                          f"lap={rec['lap_time_interp_s']}", flush=True)
         status = "finished"
     except Exception:
         traceback.print_exc()
@@ -314,12 +325,30 @@ def summarise(laps: dict) -> dict:
 
 def aggregate() -> None:
     p = json.loads(plan_path().read_text())
-    recs = []
-    for d in sorted(x for x in OUTPUT_ROOT.joinpath(EXPERIMENT).glob(f"{STAGE}_shard*of*") if x.is_dir()):
+    recs, reruns = [], {}
+    root = OUTPUT_ROOT.joinpath(EXPERIMENT)
+    read = lambda d: [json.loads(x) for x in (d / "laps.jsonl").read_text().splitlines() if x.strip()]  # noqa: E731
+    key = lambda j: json.dumps(j, sort_keys=True)  # noqa: E731
+    for d in sorted(x for x in root.glob(f"{STAGE}_shard*of*") if x.is_dir()):
         m = json.loads((d / "manifest.json").read_text())
-        if m.get("status") != "finished":
-            raise SystemExit(f"{d} has status {m.get('status')!r}")
-        recs += [json.loads(x) for x in (d / "laps.jsonl").read_text().splitlines() if x.strip()]
+        if m.get("status") == "finished":
+            recs += read(d)
+            continue
+        # a failed shard is replaced by its rerun pieces, which must cover its job list exactly
+        i, n = int(d.name[len(f"{STAGE}_shard"):][:2]), int(d.name[-2:])
+        pieces = sorted(x for x in root.glob(f"{STAGE}_rerun{i:02d}of{n:02d}_piece*") if x.is_dir())
+        if not pieces or any(json.loads((x / "manifest.json").read_text()).get("status") != "finished" for x in pieces):
+            raise SystemExit(f"{d} has status {m.get('status')!r} and no complete rerun")
+        new = [r for x in pieces for r in read(x)]
+        if sorted(key(r["job"]) for r in new) != sorted(key(j) for j in my_jobs(jobs(), f"{i}/{n}")):
+            raise SystemExit(f"rerun of {d.name} does not cover its jobs exactly")
+        old = {key(r["job"]): r for r in read(d)}
+        keys = ("lap_time_interp_s", "max_abs_n", RULE, "steps")
+        same = [all(r.get(k) == old[key(r["job"])].get(k) for k in keys) for r in new if key(r["job"]) in old]
+        reruns[d.name] = dict(failed_laps_written=len(old), rerun_laps=len(new), overlap=len(same),
+                              overlap_bitwise=int(sum(same)), pieces=[x.name for x in pieces])
+        print(f"{d.name}: replaced by {len(pieces)} rerun pieces; {sum(same)}/{len(same)} overlapping laps bitwise")
+        recs += new
     want = sorted(json.dumps(j, sort_keys=True) for j in jobs())
     got = sorted(json.dumps(r["job"], sort_keys=True) for r in recs)
     if want != got:
@@ -346,7 +375,7 @@ def aggregate() -> None:
                     gain_vs_best=paired(laps, best, RULE), gain_vs_initial=paired(laps, init, RULE))
     out = run_dir(EXPERIMENT, f"{STAGE}_summary")
     out.mkdir(parents=True, exist_ok=True)
-    (out / "summary.json").write_text(json.dumps(dict(plan=p, constants=constants, policies=table), indent=1,
+    (out / "summary.json").write_text(json.dumps(dict(plan=p, reruns=reruns, constants=constants, policies=table), indent=1,
                                                  default=float) + "\n")
     lines = ["gain = reference lap minus policy lap on starts where both are inside (positive: policy faster)", "",
              "| run | budget | role | step | val in / lap | test in / lap | exits at s | gain vs best [ms] (CI) | in: pol vs best |",
@@ -369,9 +398,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--stage", required=True, choices=("plan", "reconcile", "run", "aggregate"))
     ap.add_argument("--shard", default="0/1")
+    ap.add_argument("--piece", default=None, help="j/m: rerun the j-th of m pieces of a failed shard")
     a = ap.parse_args()
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
-    {"plan": plan, "reconcile": reconcile, "aggregate": aggregate}.get(a.stage, lambda: run_shard(a.shard))()
+    {"plan": plan, "reconcile": reconcile, "aggregate": aggregate}.get(a.stage, lambda: run_shard(a.shard, a.piece))()
 
 
 if __name__ == "__main__":
