@@ -27,8 +27,8 @@ never deleted. The experimental-setup tables of the thesis appendix are taken fr
 | 14 | MPCC 常数 (μ, q_c) 二维图，五条软约束 z = 0.1 与 z = 100，μ 均匀网格 / MPCC (μ, q_c) map at z = 0.1 and z = 100 on all five soft constraints, uniform μ grid | `formal/mpcc_mu_qc_map_two_z/` | 完成并已汇总 / finished and aggregated | 论文图 fig:r_maps 的替换图（文本未改）/ replacement for fig:r_maps (text unchanged) |
 | 15 | MPCC SAC-FOP 训练到 10 万步：随状态 actor 与每圈常数 actor / MPCC SAC-FOP to 100 000 steps: state-dependent and per-lap actor | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4（待 Shuyan 看数字后决定）/ Results §6.3-6.4 (Shuyan decides after the numbers) |
 | 16 | MPCC 四个学习器的 seed 1、2 / seeds 1 and 2 of the four MPCC learners | `formal/mpcc_two_param/`（补充 / supplement） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4 `tab:r_learning`, `fig:r_learning`, `fig:r_schedule`（待定 / tbd） |
-| 17 | 12 个学习器运行与 13 个常数在 60 个新测试起点上的评估 / the twelve learner runs and 13 constants on 60 fresh test starts | `formal/mpcc_two_param/`（补充 b / supplement b） | 计划 / planned | Results §6.3-6.4、Appendix `tab:app_paired`（待定 / tbd） |
-| 18 | 失配车上的常数 (μ, q_c) 图（不训练）：C2、Cm1、Cr2 各改一个 / constant (μ, q_c) maps on mismatched cars, no training: C2, Cm1, Cr2 one at a time | `formal/mpcc_mismatch_map/` | 计划 / planned | Discussion 7.7 / outlook（待定 / tbd） |
+| 17 | 12 个学习器运行与 13 个常数在 60 个新测试起点上的评估 / the twelve learner runs and 13 constants on 60 fresh test starts | `formal/mpcc_two_param/`（补充 b / supplement b） | 完成并已汇总 / finished and aggregated | Results §6.3-6.4、Appendix `tab:app_paired`（待定 / tbd） |
+| 18 | 失配车上的常数 (μ, q_c) 图（不训练）：C2、Cm1、Cr2 各改一个 / constant (μ, q_c) maps on mismatched cars, no training: C2, Cm1, Cr2 one at a time | `formal/mpcc_mismatch_map/` | 完成并已汇总 / finished and aggregated | Discussion 7.7 / outlook（待定 / tbd） |
 
 ---
 
@@ -1909,13 +1909,54 @@ checkpoint, the map's 12 fastest admissible constants and the initial pair are n
 
 | 运行 Run | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `test60_plan` → `test60_reconcile` → `test60_shard*` → `test60_aggregate` | `chain_test60.sh`（unit `exp-test60-chain`，日志 `test60_chain.log`），16 个单线程分片；新文件 scp 后 sha256 与分支 `5191bbc` 相同 / 16 single-threaded shards; copied files sha256 = branch `5191bbc` | thesis-vm | 2026-11-20 18:35:20 | running；18:32 的第一次启动什么也没跑（`systemd-run` 的任务从家目录开始，相对路径失效，与 10-13 同一问题），改用绝对路径重启。plan 选出的检查点与笔记本预览相同（ZOP 随状态 45k / 15k / 15k，每圈 50k / 40k / 25k；FOP 随状态 5 万预算 10k / 50k / 45k、10 万预算 85k / 85k / 100k；FOP 每圈 5k / 5k / 5k 与 5k / 5k / 100k）；TOP12 在 VM 上没有可核对的 `summary/pairs.csv`，笔记本上用同一份 §14 数据核对过，相同。对账 18:37:51 7/7 逐位相同（含笔记本上对不上的 fop_state_seed0_100k@5 万）/ first launch at 18:32 ran nothing (relative paths under systemd-run), relaunched with absolute paths; reconcile 7/7 bitwise on the VM |
+| `test60_plan` → `test60_reconcile` → `test60_shard*` → `test60_aggregate` | `chain_test60.sh`（unit `exp-test60-chain`，日志 `test60_chain.log`），16 个单线程分片；新文件 scp 后 sha256 与分支 `5191bbc` 相同 / 16 single-threaded shards; copied files sha256 = branch `5191bbc` | thesis-vm | 2026-11-20 18:35:20 | finished；18:32 的第一次启动什么也没跑（`systemd-run` 的任务从家目录开始，相对路径失效，与 10-13 同一问题），改用绝对路径重启。plan 选出的检查点与笔记本预览相同（ZOP 随状态 45k / 15k / 15k，每圈 50k / 40k / 25k；FOP 随状态 5 万预算 10k / 50k / 45k、10 万预算 85k / 85k / 100k；FOP 每圈 5k / 5k / 5k 与 5k / 5k / 100k）；TOP12 在 VM 上没有可核对的 `summary/pairs.csv`，笔记本上用同一份 §14 数据核对过，相同。对账 18:37:51 7/7 逐位相同（含笔记本上对不上的 fop_state_seed0_100k@5 万）。链 18:50:38 结束：15 个分片 finished；`test60_shard03of16` 在 161 圈中的第 160 圈后 failed（进度打印对出界圈的空圈时做格式化，TypeError；已写下的 160 圈完整），所以汇总也失败。2026-11-21 修好打印（`5b1a1a4`），把分片 3 的 161 圈拆成 8 份重跑到新目录 `test60_rerun03of16_piece0{0-7}of08`（13:18-13:21 UTC，test60.py sha256 a85eb02a...），与失败分片重合的 160 圈 160/160 逐位相同；汇总 `test60_aggregate2` 用重跑记录代替分片 3，写出 `test60_summary/`（2 580 圈齐全）/ first launch at 18:32 ran nothing, relaunched; reconcile 7/7 bitwise; shard 3 failed after 160 of 161 laps on a print of a None lap time; rerun 11-21 in 8 pieces into new directories, 160/160 overlapping laps bitwise; aggregate replaces shard 3 |
+
+### 17.3 结果 / Results (`test60_summary/table.md`, `summary.json`)
+
+测试起点 8400-8459（60 圈），规则 `track_012`；"比最好常数" = 最好常数圈时减策略圈时，两者都在界内的起点上的平均（正 = 策略更快），括号为 bootstrap 95 % 区间。
+/ Test starts 8400-8459; gain = best-constant lap minus policy lap on starts where both are inside (positive: policy faster).
+
+常数 / constants（常数图控制器 / map controller）:
+
+| 常数 Constant | 验证 Val | 测试界内 / 圈时 Test in / lap | 出界位置 Exits at s | 比最好常数 [ms] |
+|---|---|---|---|---|
+| (1.85, 25.12) 最好常数 best | 20 / 5.281 | 59 / 5.284 | 7.8 | 0 |
+| (1.7, 7.94) | 20 | 60 / 5.289 | — | −5.2 |
+| (1.85, 15.85) | 20 | 60 / 5.289 | — | −4.4 |
+| (1.9, 15.85) | 20 | 60 / 5.290 | — | −5.9 |
+| (2.0, 12.59) | 20 | 60 / 5.291 | — | −7.1 |
+| (1.85, 12.59) | 20 | 60 / 5.291 | — | −6.7 |
+| (1.8, 19.95) | 20 | 54 / 5.296 | 7.8 ×6 | −11.8 |
+| (1.75, 7.94) | 20 | 60 / 5.302 | — | −16.6 |
+| (1.75, 10) | 20 | 60 / 5.303 | — | −18.4 |
+| (1.9, 19.95) | 20 | 60 / 5.303 | — | −17.9 |
+| (1.65, 6.31) | 20 | 59 / 5.310 | 2.54 | −25.9 |
+| (2.0, 25.12) | 20 | 60 / 5.313 | — | −29.1 |
+| (0.10, 10) 初始 initial | 20 / 7.451 | 59 / 7.453 | −2.19 | −2169.2 |
+
+学习器 / learners（每格：测试界内 / 圈时 / 比最好常数 [ms]）:
+
+| arm | 预算 Budget | seed 0 选出 sel | seed 0 最后 last | seed 1 选出 sel | seed 1 最后 last | seed 2 选出 sel | seed 2 最后 last |
+|---|---|---|---|---|---|---|---|
+| ZOP 随状态 state | 50k | 45k: 60 / 5.286 / −2.0 [−8.9, +4.8] | 60 / 5.286 / −2.7 [−12.8, +5.7] | 15k: 60 / 5.288 / −2.9 [−9.3, +2.9] | 58 / 5.394 / −109.8 | 15k: 59 / 5.328 / −43.6 | 57 / 5.490 / −204.4 |
+| ZOP 每圈 per-lap | 50k | 50k: 60 / 5.282 / +1.9 [−1.9, +6.0] | 同 same | 40k: 60 / 5.281 / +3.6 [+0.8, +7.0] | 56 / 5.315 / −29.5 | 25k: 59 / 5.340 / −55.3 | 57 / 5.313 / −28.5 |
+| FOP 随状态 state | 50k | 10k: 60 / 6.297 / −1012 | 40 / 6.236 / −951 | 50k: 60 / 6.437 / −1153 | 同 same | 45k: 60 / 5.953 / −669 | 57 / 5.903 / −619 |
+| FOP 随状态 state | 100k | 85k: 58 / 6.029 / −745 | 60 / 6.197 / −914 | 85k: 60 / 5.875 / −591 | 60 / 5.948 / −663 | 100k: 60 / 5.897 / −613 | 同 same |
+| FOP 每圈 per-lap | 50k | 5k: 60 / 7.312 / −2028 | 60 / 7.804 / −2520 | 5k: 60 / 7.305 / −2021 | 60 / 7.813 / −2529 | 5k: 60 / 7.410 / −2126 | 60 / 7.812 / −2528 |
+| FOP 每圈 per-lap | 100k | 5k: 同上 | 60 / 7.478 / −2194 | 5k: 同上 | 60 / 7.676 / −2392 | 100k: 60 / 7.138 / −1854 | 同 same |
+
+- 出界位置 / exits: ZOP 随状态 seed 1 最后 1.67、7.8；seed 2 选出 7.8，最后 1.68 ×2、3.92；ZOP 每圈 seed 1 最后 7.53 ×4，seed 2 选出 7.8、最后 7.53 ×3；
+  FOP 随状态 seed 0 第 5 万步 20 圈出界（s = 2.55-4.54），seed 0 第 8.5 万步 2.55、5.71，seed 2 第 5 万步 2.55、7.44 ×2。
+- 验证到测试：每个策略的测试圈时与验证圈时相差不超过 0.035 s；界内比例相近（FOP 随状态 seed 0 第 5 万步：验证 14/20、测试 40/60）。
+  / Test lap times are within 0.035 s of validation for every policy; inside fractions agree.
 
 ### 17.2 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-11-20 | 协议补充 (b) 与代码写成（任何测试圈之前）/ protocol supplement (b) and code before any test lap | Shuyan / Claude |
+| 2026-11-20 | 链 18:35 启动、18:50 结束；分片 3 因打印 bug 在 160/161 圈后失败 / chain ran 18:35-18:50, shard 3 failed after 160 of 161 laps | 结果 / result |
+| 2026-11-21 | 修打印（`5b1a1a4`），分片 3 分 8 份重跑到新目录，重合的 160 圈逐位相同；汇总写出 17.3 / print fixed, shard 3 rerun in 8 pieces, 160/160 overlap bitwise, 17.3 written | 结果 / result |
 
 ## 18. 失配车上的常数 (μ, q_c) 图，不训练 / Constant (μ, q_c) maps on mismatched cars, no training (`formal/mpcc_mismatch_map/`)
 
@@ -1947,10 +1988,43 @@ Three kinds, one parameter at a time (Shuyan's choice): steering gain C2, motor 
 
 | 运行 Run | 内容 Content | 机器 Machine | 开始 Start (UTC) | 状态 Status |
 |---|---|---|---|---|
-| `reconcile` → `coarse_shard*` → `refine_plan` → `refine_shard*` → `select` → `test_shard*` → `aggregate` | `chain.sh`（unit `exp-mismatch-chain`，日志 `chain.log`，等 `exp-test60-chain` 结束后开始），16 个单线程分片 / starts after the test60 chain | thesis-vm | unit 2026-11-20 18:35（排队 / queued） | waiting for the test60 chain |
+| `reconcile` → `coarse_shard*` → `refine_plan` → `refine_shard*` → `select` → `test_shard*` → `aggregate` | `chain.sh`（unit `exp-mismatch-chain`，日志 `chain.log`，等 `exp-test60-chain` 结束后开始），16 个单线程分片 / starts after the test60 chain | thesis-vm | 2026-11-20 18:51（test60 链结束后 / after the test60 chain） | finished 22:51:24：对账 3/3 逐位相同；粗网格 16/16、加细 16/16、测试 16/16 分片 finished；粗网格 40 320 圈（平均 4.93 s/圈）。之后 VM 空转到 2026-11-21 13:22：18:34 重启后没有再启动 gce-autostop（它是手动启动的临时 unit，不跨重启），笔记本守候脚本随上一个会话结束而停止；11-21 13:22 取回并关机 / finished 22:51; the VM then idled until 11-21 13:22 (the idle watcher is a transient unit not restarted after the 18:34 reboot, and the laptop waiter ended with the session); pulled and stopped 11-21 |
+
+### 18.3 结果 / Results (`summary/table.md`, `summary.json`, `select/select.json`)
+
+稳健常数（只用验证起点选）/ robust constants (validation only): C2 (1.3, 30)：7 辆车 140/140；Cm1 (1.9, 30)：100/100；Cr2 (1.7, 15.85)：100/100。
+
+| 车 Car | 粗网格合格格子 / 144 | 名义最好常数 (1.85, 25.12)：验证；测试界内 / 圈时（比名义车 ms）| 车自己的最好常数（验证）| 它的测试界内 / 圈时 | 比名义最好常数 [ms]（区间）| 稳健常数：测试界内 / 圈时 | 车最好比稳健 [ms] |
+|---|---|---|---|---|---|---|---|
+| 名义 nominal | （§14 图）| 20/20；59 / 5.284 | 同 same | 59 / 5.284 | 0 | C2 60 / 5.464，Cm1 60 / 5.319，Cr2 60 / 5.309 | — |
+| C2 × 0.85 | 53 | 0/20；**0 / —**（出界 s = 5.74）| (1.25, 25.12) | 60 / 6.063 | 界内 60 对 0 | 60 / 6.084 | +20.7 [+10.0, +33.6] |
+| C2 × 0.90 | 87 | 20/20；60 / 5.749（+465）| (1.85, 10) | **53** / 5.706（出界 7.18）| +36.7 [+28.9, +44.7] | 60 / 5.812 | +105.6 |
+| C2 × 0.95 | 97 | 20/20；60 / 5.519（+235）| (2.0, 7.94) | 59 / 5.472 | +47.6 [+42.0, +54.1] | 60 / 5.612 | +140.4 |
+| C2 × 1.05 | 58 | 20/20；60 / 5.223（−61）| 同 same | 60 / 5.223 | 0 | 60 / 5.325 | +102.3 |
+| C2 × 1.10 | 63 | 0/20；**1 / 5.192**（出界 s = 7.85）| (1.95, 30) | 58 / 5.180 | 界内 58 对 1 | 60 / 5.336 | +154.1 |
+| C2 × 1.15 | 64 | 0/20；**0 / —**（出界 s = 3.89）| (1.8, 25.12) | 60 / 5.162 | 界内 60 对 0 | 60 / 5.344 | +182.2 |
+| Cm1 × 0.80 | 84 | 20/20；60 / 5.527（+243）| (1.85, 6.31) | 60 / 5.484 | +43.3 [+35.3, +51.0] | 60 / 5.542 | +58.5 |
+| Cm1 × 0.90 | 56 | 20/20；60 / 5.388（+103）| (1.9, 25.12) | 60 / 5.397 | −9.3 [−27.6, +6.8] | 60 / 5.430 | +32.9 |
+| Cm1 × 1.10 | 97 | 13/20；**50** / 5.293（+9，出界 s ≈ 7.5）| (2.0, 6.31) | 59 / 5.232 | +61.1 [+40.4, +81.2]，界内 59 对 50 | 60 / 5.295 | +63.7 |
+| Cm1 × 1.20 | 102 | 20/20；60 / 5.281（−3）| (2.0, 25.12) | 60 / 5.256 | +25.3 [+14.4, +36.7] | 60 / 5.258 | +2.7 [−5.0, +9.8] |
+| Cr2 × 0.50 | 96 | 20/20；60 / 5.333（+49）| (1.9, 7.94) | 60 / 5.267 | +66.0 [+58.7, +73.1] | 60 / 5.305 | +37.8 |
+| Cr2 × 0.75 | 82 | 20/20；60 / 5.313（+29）| (1.9, 6.31) | **57** / 5.277 | +34.9 [+9.6, +58.8] | 60 / 5.300 | +22.9 [−4.5, +48.0] |
+| Cr2 × 1.50 | 70 | 20/20；60 / 5.464（+180）| (1.8, 10) | **58** / 5.365 | +97.4 [+83.2, +110.9] | **53** / 5.386 | +21.2 |
+| Cr2 × 2.00 | 76 | 18/20；**56** / 5.458（+173，出界 7.78）| (1.9, 10) | 60 / 5.434 | +21.8 [+8.5, +32.6]，界内 60 对 56 | 59 / 5.458 | +23.3 |
+
+- 事先定的判据给出：C2、Cm1、Cr2 三类都是"按车适应可能有用"（每类都有车自己的最好常数胜过稳健常数）。
+  / By the pre-registered rules all three kinds read "per-car adaptation could pay".
+- 读数时要看到的 / read with: (1) 名义最好常数在 C2 × 0.85、1.10、1.15 上几乎每圈出界（0、1、0 / 60），而邻近的常数（如 C2 × 1.15 上的 (1.8, 25.12)）60/60：
+  名义最好常数站在合格区的边上；(2) 只用 20 个验证起点选出的常数在 60 个测试起点上常常掉圈（车最好：C2 × 0.90 53、C2 × 0.95 59、C2 × 1.10 58、Cm1 × 1.10 59、
+  Cr2 × 0.75 57、Cr2 × 1.50 58；Cr2 稳健常数在 Cr2 × 1.50 上 53），判据里的"圈时空间"没有扣除这些掉圈；(3) 失配让名义最好常数变慢 29-465 ms，
+  车自己的最好常数补回其中约 10-55 %（Cr2 × 0.5 例外：阻力小的车本身更快），其余是物理上的变慢。2026-10-21 笔记本试探（1 个起点、3 个常数）认为电机与阻力没有可学空间，这里不成立。
+  / The nominal best sits at the edge of the admissible region on C2 cars; constants selected on 20 starts often lose laps on 60;
+  weights recover about 10-55 % of the slow-down. The informal 10-21 probe's "no room for motor and drag" does not hold.
 
 ### 18.2 改动记录 / Change log
 
 | 日期 Date | 改动 Change | 原因 Reason |
 |---|---|---|
 | 2026-11-20 | 协议与代码写成（任何一圈之前）/ protocol and code before any lap | Shuyan / Claude |
+| 2026-11-20 | 链 18:51 开始、22:51 结束（全部分片 finished）/ chain ran 18:51-22:51 | 结果 / result |
+| 2026-11-21 | VM 空转到 13:22 后取回、关机；18.3 写入 / pulled after the VM idled until 13:22, stopped; 18.3 written | 结果 / result |
